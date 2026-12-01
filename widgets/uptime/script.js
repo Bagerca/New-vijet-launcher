@@ -1,167 +1,210 @@
-/* ФАЙЛ: widgets/uptime/script.js */
+/* ФАЙЛ: widgets/uptime/script.js — v2 (телеметрия UPTIME_STATE, фикс сброса тест-таймера, мастер-команды) */
 import { WidgetCore } from '../shared/WidgetCore.js';
 
+const PARAMS = new URLSearchParams(window.location.search);
+const IS_PREVIEW = PARAMS.get('preview') === '1';
+const SOURCE = IS_PREVIEW ? 'preview' : 'obs';
+const HEARTBEAT_MS = 5000;
+const POLL_MS = 30000;
+const TEST_OFFSET_MS = (1 * 3600 + 23 * 60 + 45) * 1000;
+
 function hexToRgb(hex) {
-    let h = (hex || '#ff0050').replace('#', '');
-    if (h.length === 3) h = h.split('').map(c => c + c).join('');
-    
-    const r = parseInt(h.substring(0, 2), 16);
-    const g = parseInt(h.substring(2, 4), 16);
-    const b = parseInt(h.substring(4, 6), 16);
-    
-    return `${isNaN(r) ? 255 : r}, ${isNaN(g) ? 0 : g}, ${isNaN(b) ? 80 : b}`;
+	let h = (hex || '#ff0050').replace('#', '');
+	if (h.length === 3) h = h.split('').map(c => c + c).join('');
+	const r = parseInt(h.substring(0, 2), 16);
+	const g = parseInt(h.substring(2, 4), 16);
+	const b = parseInt(h.substring(4, 6), 16);
+	return `${isNaN(r) ? 255 : r}, ${isNaN(g) ? 0 : g}, ${isNaN(b) ? 80 : b}`;
+}
+function isTrue(v) { return v === true || String(v) === 'true'; }
+function normalizeHex(value, fallback) {
+	let h = String(value ?? '').trim();
+	if (!h) return fallback;
+	if (!h.startsWith('#')) h = '#' + h;
+	if (/^#[0-9a-f]{3}$/i.test(h)) h = '#' + h.slice(1).split('').map(c => c + c).join('');
+	return /^#[0-9a-f]{6}$/i.test(h) ? h.toLowerCase() : fallback;
 }
 
 const AppUptime = {
-    container: document.getElementById('uptime-container'),
-    valueEl: document.getElementById('uptime-value'),
-    textEl: document.getElementById('up-text'),
-    
-    startTime: null,
-    timerInterval: null,
-    isTestMode: false,
-    isLive: false,
-    twitchChannel: "",
+	container: document.getElementById('uptime-container'),
+	valueEl: document.getElementById('uptime-value'),
+	textEl: document.getElementById('up-text'),
+	startTime: null,
+	timerInterval: null,
+	pollTimer: null,
+	isTestMode: false,
+	isLive: false,
+	isActive: true,
+	twitchChannel: '',
+	_lastReport: 0,
+	_reportTimer: null,
 
-    init: function() {
-        setInterval(() => this.fetchStreamStatus(), 30000);
-        this.timerInterval = setInterval(() => this.tick(), 1000);
-    },
+	init() {
+		this.pollTimer = setInterval(() => this.fetchStreamStatus(), POLL_MS);
+		this.timerInterval = setInterval(() => this.tick(), 1000);
+		setInterval(() => this.report(true), HEARTBEAT_MS);
+		console.log(`[Uptime:${SOURCE}] v2 запущен (телеметрия + half-capsule)`);
+	},
 
-    applyConfig: function(config, twitchChannel) {
-        this.twitchChannel = twitchChannel;
-        if (!config) return;
+	applyConfig(config, twitchChannel) {
+		this.twitchChannel = twitchChannel || '';
+		if (!config || !this.container) return;
+		this.isActive = !(config.isActive === false || String(config.isActive) === 'false');
+		if (!this.isActive) {
+			this.container.classList.add('hidden');
+			this.report();
+			return;
+		}
+		const hex = normalizeHex(config.accentColor, '#ff0050');
+		document.documentElement.style.setProperty('--uptime-accent', hex);
+		document.documentElement.style.setProperty('--uptime-accent-rgb', hexToRgb(hex));
 
-        const isOff = config.isActive === false || String(config.isActive) === 'false';
-        if (isOff) {
-            this.container.classList.add('hidden');
-            return;
-        }
+		if (isTrue(config.testMode)) {
+			this.enableTestMode();
+		} else {
+			if (this.isTestMode) {
+				this.isTestMode = false;
+				this.isLive = false;
+				this.startTime = null;
+				if (this.valueEl) this.valueEl.innerText = '00:00:00';
+			}
+			this.fetchStreamStatus();
+		}
+		this.report();
+	},
 
-        // Применяем кастомный цвет глобально (document.documentElement), 
-        // чтобы OBS мгновенно применял изменения без перезагрузки
-        if (config.accentColor) {
-            const hex = config.accentColor.startsWith('#') ? config.accentColor : `#${config.accentColor}`;
-            document.documentElement.style.setProperty('--uptime-accent', hex);
-            document.documentElement.style.setProperty('--uptime-accent-rgb', hexToRgb(hex));
-        } else {
-            document.documentElement.style.setProperty('--uptime-accent', '#FF0050');
-            document.documentElement.style.setProperty('--uptime-accent-rgb', '255, 0, 80');
-        }
+	setUIState(isLive) {
+		if (!this.container || !this.textEl) return;
+		if (isLive) {
+			this.container.classList.add('is-live');
+			this.container.classList.remove('is-offline');
+			this.textEl.innerText = 'В ЭФИРЕ';
+		} else {
+			this.container.classList.add('is-offline');
+			this.container.classList.remove('is-live');
+			this.textEl.innerText = 'ОФФЛАЙН';
+		}
+		this.report();
+	},
 
-        if (config.testMode === true || String(config.testMode) === 'true') {
-            this.enableTestMode();
-        } else {
-            this.isTestMode = false;
-            this.fetchStreamStatus();
-        }
-    },
+	async fetchStreamStatus() {
+		if (this.isTestMode || !this.twitchChannel || !this.isActive) return;
+		try {
+			const cleanChannel = this.twitchChannel.replace(/[@#]/g, '').trim().toLowerCase();
+			const response = await fetch(`https://api.ivr.fi/v2/twitch/user?login=${cleanChannel}`);
+			if (!response.ok) return;
+			const data = await response.json();
+			if (data && data.length > 0) {
+				const user = data[0];
+				if (user.stream && user.stream.createdAt) {
+					this.startTime = new Date(user.stream.createdAt).getTime();
+					this.isLive = true;
+					this.setUIState(true);
+				} else {
+					this.isLive = false;
+					this.startTime = null;
+					if (this.valueEl) this.valueEl.innerText = '00:00:00';
+					this.setUIState(false);
+				}
+				this.container.classList.remove('hidden');
+				this.tick();
+			}
+		} catch (err) {
+			console.warn('[Uptime] Не удалось получить статус стрима:', err && err.message);
+		}
+		this.report();
+	},
 
-    setUIState: function(isLive) {
-        if (isLive) {
-            this.container.classList.add('is-live');
-            this.container.classList.remove('is-offline');
-            this.textEl.innerText = 'В ЭФИРЕ';
-        } else {
-            this.container.classList.add('is-offline');
-            this.container.classList.remove('is-live');
-            this.textEl.innerText = 'ОФФЛАЙН';
-        }
-    },
+	enableTestMode() {
+		// Фикс: точка отсчёта ставится один раз — конфиг-апдейты больше не сбрасывают таймер.
+		if (!this.isTestMode || !this.startTime) {
+			this.startTime = Date.now() - TEST_OFFSET_MS;
+		}
+		this.isTestMode = true;
+		this.isLive = true;
+		this.setUIState(true);
+		this.container.classList.remove('hidden');
+		this.tick();
+		this.report();
+	},
 
-    fetchStreamStatus: async function() {
-        if (this.isTestMode || !this.twitchChannel) return;
+	elapsedSeconds() {
+		if (!this.isLive || !this.startTime) return 0;
+		return Math.max(0, Math.floor((Date.now() - this.startTime) / 1000));
+	},
 
-        try {
-            const cleanChannel = this.twitchChannel.replace(/[@#]/g, '').trim().toLowerCase();
-            const response = await fetch(`https://api.ivr.fi/v2/twitch/user?login=${cleanChannel}`);
-            if (response.ok) {
-                const data = await response.json();
-                if (data && data.length > 0) {
-                    const user = data[0];
-                    if (user.stream && user.stream.createdAt) {
-                        this.startTime = new Date(user.stream.createdAt).getTime();
-                        this.isLive = true;
-                        this.setUIState(true);
-                        this.container.classList.remove('hidden');
-                    } else {
-                        this.isLive = false;
-                        this.startTime = null;
-                        this.valueEl.innerText = "00:00:00";
-                        this.setUIState(false);
-                        this.container.classList.remove('hidden');
-                    }
-                }
-            }
-        } catch (err) {
-            console.warn("[Uptime] Не удалось получить статус стрима.");
-        }
-    },
+	tick() {
+		if (!this.isLive || !this.startTime || !this.valueEl) return;
+		const elapsed = this.elapsedSeconds();
+		const hours = Math.floor(elapsed / 3600);
+		const minutes = Math.floor((elapsed % 3600) / 60);
+		const seconds = elapsed % 60;
+		const pad = (num) => String(num).padStart(2, '0');
+		const next = hours > 0 ? `${pad(hours)}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
+		if (this.valueEl.innerText !== next) this.valueEl.innerText = next;
+	},
 
-    enableTestMode: function() {
-        this.isTestMode = true;
-        this.isLive = true;
-        this.startTime = Date.now() - (1 * 3600 + 23 * 60 + 45) * 1000;
-        this.setUIState(true);
-        this.container.classList.remove('hidden');
-        this.tick();
-    },
+	report(force) {
+		const now = Date.now();
+		if (!force && now - this._lastReport < 400) {
+			if (this._reportTimer) return;
+			this._reportTimer = setTimeout(() => { this._reportTimer = null; this.report(true); }, 420);
+			return;
+		}
+		this._lastReport = now;
+		WidgetCore.sendAction('UPTIME_STATE', {
+			source: SOURCE,
+			active: this.isActive,
+			testMode: this.isTestMode,
+			live: this.isLive,
+			seconds: this.elapsedSeconds(),
+			text: this.valueEl ? this.valueEl.innerText : '00:00:00',
+			channel: this.twitchChannel || null,
+			ts: now
+		});
+	},
 
-    tick: function() {
-        if (!this.isLive || !this.startTime) return;
+	handleAction(action) {
+		if (action === 'UPTIME_REQUEST_STATE') this.report(true);
+	},
 
-        const elapsed = Math.floor((Date.now() - this.startTime) / 1000);
-        if (elapsed < 0) return;
-
-        const hours = Math.floor(elapsed / 3600);
-        const minutes = Math.floor((elapsed % 3600) / 60);
-        const seconds = elapsed % 60;
-
-        const pad = (num) => String(num).padStart(2, '0');
-
-        if (hours > 0) {
-            this.valueEl.innerText = `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
-        } else {
-            this.valueEl.innerText = `${pad(minutes)}:${pad(seconds)}`;
-        }
-    }
+	handleChat(cmd, args) {
+		// Команды приходят и мастеру, и слейвам через шину — пишет только мастер.
+		if (!WidgetCore.isMaster) return;
+		const conf = { ...(WidgetCore.globalConfig?.widgets?.uptime || {}) };
+		let changed = false;
+		if (cmd === '!uptime') {
+			const arg = args[0] ? args[0].toLowerCase() : null;
+			if (arg === 'on') conf.isActive = true;
+			else if (arg === 'off') conf.isActive = false;
+			else conf.isActive = !isTrue(conf.isActive === undefined ? true : conf.isActive);
+			changed = true;
+		} else if (cmd === '!uptimetest') {
+			const arg = args[0] ? args[0].toLowerCase() : null;
+			if (arg === 'on') conf.testMode = true;
+			else if (arg === 'off') conf.testMode = false;
+			else conf.testMode = !isTrue(conf.testMode);
+			changed = true;
+		} else if (cmd === '!uptimec' && args[0]) {
+			const hex = normalizeHex(args[0], null);
+			if (hex) { conf.accentColor = hex; changed = true; }
+		}
+		if (changed) {
+			WidgetCore.updateWidgetConfig('uptime', conf);
+			console.log(`[Uptime] ${cmd} применена`);
+		}
+	}
 };
 
 AppUptime.init();
 
-// ==========================================
-// ИНИЦИАЛИЗАЦИЯ ЧЕРЕЗ ЯДРО
-// ==========================================
 WidgetCore.init({
-    onConfigUpdate: (config) => {
-        if (config.widgets?.uptime) AppUptime.applyConfig(config.widgets.uptime, config.twitchChannel);
-    },
-
-    onTwitchCommand: (cmd, args) => {
-        let conf = { ...(WidgetCore.globalConfig.widgets.uptime || {}) };
-        let changed = false;
-
-        if (cmd === '!uptime') {
-            const arg = args[0] ? args[0].toLowerCase() : null;
-            if (arg === 'on') { conf.isActive = true; changed = true; }
-            else if (arg === 'off') { conf.isActive = false; changed = true; }
-            else { conf.isActive = !(conf.isActive === true || String(conf.isActive) === 'true'); changed = true; }
-        }
-        else if (cmd === '!uptimetest') {
-            const arg = args[0] ? args[0].toLowerCase() : null;
-            if (arg === 'on') { conf.testMode = true; changed = true; }
-            else if (arg === 'off') { conf.testMode = false; changed = true; }
-            else { conf.testMode = !(conf.testMode === true || String(conf.testMode) === 'true'); changed = true; }
-        }
-        else if (cmd === '!uptimec' && args[0]) {
-            let color = args[0];
-            if (!color.startsWith('#')) color = `#${color}`;
-            conf.accentColor = color;
-            changed = true;
-        }
-
-        if (changed) {
-            WidgetCore.updateWidgetConfig('uptime', conf);
-        }
-    }
+	widgetId: 'uptime',
+	source: SOURCE,
+	onConfigUpdate: (config) => {
+		if (config?.widgets?.uptime) AppUptime.applyConfig(config.widgets.uptime, config.twitchChannel);
+	},
+	onSocketOpen: () => AppUptime.report(true),
+	onWidgetAction: (action) => AppUptime.handleAction(action),
+	onTwitchCommand: (cmd, args) => AppUptime.handleChat(cmd, args)
 });

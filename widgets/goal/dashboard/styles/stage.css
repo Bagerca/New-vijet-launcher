@@ -1,0 +1,39 @@
+/* ФАЙЛ: widgets/goal/dashboard/styles/stage.css — v1 (стенд шкалы 440×100) */
+.gd-stage {
+position: relative; width: 100%;
+aspect-ratio: 22 / 5; max-height: 260px; min-height: 170px;
+border-radius: var(--radius-md);
+border: 2px solid var(--gd-line-2);
+overflow: hidden;
+background-color: var(--gd-deep);
+background-image:
+radial-gradient(circle at 50% 45%, var(--gd-surface-2) 0%, transparent 65%),
+linear-gradient(180deg, var(--gd-surface) 0%, var(--gd-deep) 100%);
+transition: border-color 0.35s ease, box-shadow 0.35s ease;
+box-shadow: 0 0 30px var(--gd-neon-dim), inset 0 0 70px var(--gd-shadow);
+}
+.gd-stage::after {
+content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 3;
+background: radial-gradient(circle at 50% 60%, var(--stage-accent, transparent) 0%, transparent 55%);
+opacity: 0.16; transition: background 0.5s ease, opacity 0.35s ease;
+}
+.gd-stage.is-off { box-shadow: inset 0 0 70px var(--gd-shadow); border-color: var(--gd-line); }
+.gd-stage.is-off::after { opacity: 0; }
+.gd-stage-frame { position: absolute; inset: 0; z-index: 2; }
+.gd-iframe { position: absolute; top: 50%; left: 50%; width: 440px; height: 100px; border: none; background: transparent; transform-origin: center center; overflow: hidden; }
+.gd-stage-loading { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--gd-deep); color: var(--gd-ink-3); font-weight: 700; font-size: 13px; transition: opacity 0.35s ease; }
+.gd-stage-loading.is-hidden { opacity: 0; pointer-events: none; }
+.gd-spinner { width: 18px; height: 18px; border: 2px solid var(--gd-line-2); border-top-color: var(--gd-neon); border-radius: 50%; animation: gdSpin 0.8s linear infinite; }
+.gd-stage-off { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 20px; background: var(--gd-scrim); backdrop-filter: blur(6px); transition: opacity 0.3s ease; }
+.gd-stage-off.is-hidden { opacity: 0; pointer-events: none; }
+.gd-stage-off-icon { color: var(--gd-ink-3); opacity: 0.8; animation: gdFloat 3s infinite alternate ease-in-out; }
+.gd-stage-off-icon svg { width: 38px; height: 38px; }
+@keyframes gdFloat { 0% { transform: translateY(0); } 100% { transform: translateY(-7px); } }
+.gd-stage-off-title { font-size: 17px; font-weight: 900; color: var(--gd-ink); }
+.gd-stage-off-sub { font-size: 12px; color: var(--gd-ink-2); max-width: 400px; line-height: 1.5; }
+.gd-stage-hud { position: absolute; top: 12px; left: 12px; z-index: 8; display: flex; gap: 8px; pointer-events: none; }
+.gd-hud-chip { padding: 6px 13px; border-radius: var(--radius-full); background: var(--gd-scrim); border: 1px solid var(--gd-warn); color: var(--gd-warn); font-size: 10.5px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; backdrop-filter: blur(8px); }
+.gd-hud-chip.is-hidden { display: none; }
+@media (max-width: 720px) {
+.gd-stage { aspect-ratio: 16 / 7; max-height: 220px; }
+}

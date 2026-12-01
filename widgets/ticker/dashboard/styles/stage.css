@@ -1,0 +1,39 @@
+/* ФАЙЛ: widgets/ticker/dashboard/styles/stage.css — v1 (стенд строки 860×120) */
+.tk-stage {
+position: relative; width: 100%;
+aspect-ratio: 43 / 6; max-height: 220px; min-height: 140px;
+border-radius: var(--radius-md);
+border: 2px solid var(--tk-line-2);
+overflow: hidden;
+background-color: var(--tk-deep);
+background-image:
+radial-gradient(circle at 50% 45%, var(--tk-surface-2) 0%, transparent 65%),
+linear-gradient(180deg, var(--tk-surface) 0%, var(--tk-deep) 100%);
+transition: border-color 0.35s ease, box-shadow 0.35s ease;
+box-shadow: 0 0 30px var(--tk-neon-dim), inset 0 0 70px var(--tk-shadow);
+}
+.tk-stage::after {
+content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 3;
+background: radial-gradient(circle at 50% 60%, var(--stage-accent, transparent) 0%, transparent 55%);
+opacity: 0.16; transition: background 0.5s ease, opacity 0.35s ease;
+}
+.tk-stage.is-off { box-shadow: inset 0 0 70px var(--tk-shadow); border-color: var(--tk-line); }
+.tk-stage.is-off::after { opacity: 0; }
+.tk-stage-frame { position: absolute; inset: 0; z-index: 2; }
+.tk-iframe { position: absolute; top: 50%; left: 50%; width: 860px; height: 120px; border: none; background: transparent; transform-origin: center center; overflow: hidden; }
+.tk-stage-loading { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--tk-deep); color: var(--tk-ink-3); font-weight: 700; font-size: 13px; transition: opacity 0.35s ease; }
+.tk-stage-loading.is-hidden { opacity: 0; pointer-events: none; }
+.tk-spinner { width: 18px; height: 18px; border: 2px solid var(--tk-line-2); border-top-color: var(--tk-neon); border-radius: 50%; animation: tkSpin 0.8s linear infinite; }
+.tk-stage-off { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 20px; background: var(--tk-scrim); backdrop-filter: blur(6px); transition: opacity 0.3s ease; }
+.tk-stage-off.is-hidden { opacity: 0; pointer-events: none; }
+.tk-stage-off-icon { color: var(--tk-ink-3); opacity: 0.8; animation: tkFloat 3s infinite alternate ease-in-out; }
+.tk-stage-off-icon svg { width: 38px; height: 38px; }
+@keyframes tkFloat { 0% { transform: translateY(0); } 100% { transform: translateY(-7px); } }
+.tk-stage-off-title { font-size: 17px; font-weight: 900; color: var(--tk-ink); }
+.tk-stage-off-sub { font-size: 12px; color: var(--tk-ink-2); max-width: 400px; line-height: 1.5; }
+.tk-stage-hud { position: absolute; top: 12px; left: 12px; z-index: 8; display: flex; gap: 8px; pointer-events: none; }
+.tk-hud-chip { padding: 6px 13px; border-radius: var(--radius-full); background: var(--tk-scrim); border: 1px solid var(--tk-line-2); color: var(--tk-ink-2); font-size: 10.5px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; backdrop-filter: blur(8px); }
+.tk-hud-chip.is-live { border-color: var(--tk-neon); color: var(--tk-neon); }
+@media (max-width: 720px) {
+.tk-stage { aspect-ratio: 16 / 5; max-height: 180px; }
+}

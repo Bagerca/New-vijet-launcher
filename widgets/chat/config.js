@@ -1,21 +1,21 @@
-/* ФАЙЛ: widgets/chat/config.js — v5 (widthMode: бабл по тексту или фиксированной ширины) */
+/* ФАЙЛ: widgets/chat/config.js — v6 (крупная типографика по умолчанию + режим ширины бабла) */
 import { isKnownSkin, normalizeSkinId } from './skins.js';
 export const CHAT_DEFAULTS = {
 isActive: true, skin: 'glass', accentMode: 'user', accentColor: '#ff4d85',
 bgColor: '#ffffff', bgOpacity: 95, textColor: '#2c2c2e', font: 'display',
-fontSize: 20, nickSize: 16, avatarScale: 130, avatarShape: 'circle', uppercaseNick: false,
-radius: 18, padding: 14, gap: 14, width: 500, widthMode: 'fit', borderWidth: 1, blur: 16, shadow: 60,
+fontSize: 26, nickSize: 21, avatarScale: 135, avatarShape: 'circle', uppercaseNick: false,
+radius: 20, padding: 16, gap: 16, width: 500, widthMode: 'fit', borderWidth: 1, blur: 16, shadow: 60,
 emoteScale: 100, lineHeight: 145,
 showAvatars: true, showBadges: true, badgeStyle: 'pill', showTimestamps: true,
 showReplies: true, replyStyle: 'bar', animation: 'rise', direction: 'bottom', fadeMask: true,
-messageLife: 0, maxMessages: 12, hideCommands: true, allowMode: 'all',
+messageLife: 0, maxMessages: 8, hideCommands: true, allowMode: 'all',
 blockedUsers: 'moobot, nightbot, streamelements, sery_bot', blockedWords: '',
 paused: false, userSkins: {},
 showImages: true, imageMaxHeight: 280, imageFit: 'contain', imageAllHosts: true,
 imageHosts: 'img.hishi.icu, i.imgur.com, imgur.com, cdn.discordapp.com, media.discordapp.net, pbs.twimg.com, i.ibb.co, postimg.cc, tenor.com, media.tenor.com, giphy.com, media.giphy.com, i.redd.it, cdn.7tv.app'
 };
 export const CHAT_LIMITS = {
-bgOpacity: [0, 100], fontSize: [12, 32], nickSize: [10, 26], avatarScale: [80, 300],
+bgOpacity: [0, 100], fontSize: [14, 40], nickSize: [12, 32], avatarScale: [80, 300],
 radius: [0, 32], padding: [6, 28], gap: [2, 32], width: [280, 640],
 borderWidth: [0, 4], blur: [0, 40], shadow: [0, 100], emoteScale: [60, 200],
 lineHeight: [110, 190], messageLife: [0, 300], maxMessages: [3, 60],
@@ -95,7 +95,7 @@ return (f || CHAT_FONTS[0]).stack;
 }
 export function splitList(value) {
 if (Array.isArray(value)) return value.map(v => String(v).trim().toLowerCase()).filter(Boolean);
-return String(value || '').split(/[,;\n]/).map(v => v.trim().toLowerCase()).filter(Boolean);
+return String(value || '').split(/[,\n;]/).map(v => v.trim().toLowerCase()).filter(Boolean);
 }
 /** userSkins v2: "nick": "skinId" (legacy) ИЛИ "nick": { skin, accent?, params? }. */
 export function normalizeUserSkins(raw) {
@@ -126,7 +126,7 @@ n++;
 }
 return out;
 }
-/** Миграция avatarSize (px) → avatarScale (% от ника). Старый дефолт 34px → новый дефолт 130%. */
+/** Миграция avatarSize (px) → avatarScale (% от ника). Старые 34px → актуальный дефолт. */
 function resolveAvatarScale(rawObj, nickSize) {
 if (rawObj.avatarScale !== undefined && rawObj.avatarScale !== null && rawObj.avatarScale !== '') {
 return clamp(toInt(rawObj.avatarScale, CHAT_DEFAULTS.avatarScale), CHAT_LIMITS.avatarScale[0], CHAT_LIMITS.avatarScale[1]);
@@ -185,7 +185,7 @@ imageHosts: String(c.imageHosts ?? CHAT_DEFAULTS.imageHosts)
 }
 /** Аватар в px, вычисленный из соотношения к нику. */
 export function avatarPx(c) {
-return clamp(Math.round(c.nickSize * c.avatarScale / 100), 8, 80);
+return clamp(Math.round(c.nickSize * c.avatarScale / 100), 8, 96);
 }
 export function avatarRadius(shape, size) {
 if (shape === 'square') return '4px';

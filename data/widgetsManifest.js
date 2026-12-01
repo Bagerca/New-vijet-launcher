@@ -1,4 +1,4 @@
-/* ФАЙЛ: data/widgetsManifest.js — v6 (алерты: мастер-тумблер, звук, масштаб, позиция) */
+/* ФАЙЛ: data/widgetsManifest.js — v7.2 (goal: мастер-тумблер isActive + команда !goalshow, полная настройка в «Оверлеи 2.0») */
 import { MediaLibrary } from '../widgets/media/media-db.js';
 const libraryOptions = Object.keys(MediaLibrary).map(key => ({
 label: `[ID: ${key}] ${MediaLibrary[key].title}`,
@@ -162,8 +162,9 @@ controls: [
 id: "goal",
 category: "overlay",
 title: "🎯 Шкала цели (Фолловеры)",
-description: "Умный виджет прогресса с автоматическим парсингом Twitch.",
+description: "Умный виджет прогресса с автоматическим парсингом Twitch. Мастер-тумблер, цель, подпись и цвет. Полная настройка — в «Оверлеи 2.0».",
 controls: [
+{ key: "isActive", label: "Показывать шкалу", type: "checkbox", default: true, cmd: "!goalshow" },
 { key: "goalTarget", label: "Цель (Фолловеры)", type: "number", default: 200, cmd: "!goal" },
 { key: "goalTitle", label: "Текст цели", type: "text", default: "ФОЛЛОВЕРЫ:", cmd: "!goaltext" },
 { key: "goalColor", label: "Цвет цели", type: "color", default: "#00ff66", cmd: "!goalc" }
@@ -173,16 +174,17 @@ controls: [
 id: "chat",
 category: "chat",
 title: "💬 Виджет Twitch Чата",
-description: "Скины баблов, аватар в строке ника, ответы и фильтры. Полная настройка — в «Оверлеи 2.0».",
+description: "Крупный текст и ник, скины баблов, ответы и фильтры. Полная настройка — в «Оверлеи 2.0».",
 controls: [
 { key: "isActive", label: "Показывать чат на экране", type: "checkbox", default: true, cmd: "!chat" },
 { key: "skin", label: "Скин бабла", type: "select", default: "glass", options: chatSkinOptions, cmd: "!chatskin" },
 { key: "bgColor", label: "Цвет фона", type: "color", default: "#ffffff", cmd: "!chatbg" },
 { key: "bgOpacity", label: "Прозрачность фона (%)", type: "range", default: 95, cmd: "!chatop" },
 { key: "textColor", label: "Цвет текста", type: "color", default: "#2c2c2e", cmd: "!chatc" },
-{ key: "fontSize", label: "Размер шрифта (px)", type: "number", default: 20, cmd: "!chatsz" },
+{ key: "nickSize", label: "Размер ника (px)", type: "number", default: 21, cmd: "!chatnick" },
+{ key: "fontSize", label: "Размер текста (px)", type: "number", default: 26, cmd: "!chatsz" },
 { key: "messageLife", label: "Время жизни сообщения (сек, 0 — всегда)", type: "number", default: 0, cmd: "!chatlife" },
-{ key: "maxMessages", label: "Максимум сообщений в кадре", type: "number", default: 12, cmd: "!chatmax" },
+{ key: "maxMessages", label: "Максимум сообщений в кадре", type: "number", default: 8, cmd: "!chatmax" },
 { type: "button", label: "Тест: сообщение в чат", action: "CHAT_TEST", payload: { user: "Зритель", text: "Привет, стрим! Kappa", color: "#00e5ff" } }
 ]
 },
@@ -193,13 +195,13 @@ title: "📺 Умный Медиаплеер (YouTube)",
 description: "Запуск видео через чат-команды (!play / !sr) и фоновый плейлист.",
 controls: [
 { key: "accentColor", label: "Цвет акцентов", type: "color", default: "#ff4d85", cmd: "!playerc" },
-{ type: "button", label: "⏭ Скипнуть трек", action: "PLAYER_SKIP", payload: {} },
-{ type: "button", label: "⏹ Остановить плеер", action: "PLAYER_STOP", payload: {} },
+{ type: "button", label: "⏭ Скипнуть трек", action: "PLAYER_SKIP", payload: {}, cmd: "!skip" },
+{ type: "button", label: "⏹ Остановить плеер", action: "PLAYER_STOP", payload: {}, cmd: "!stop" },
 { key: "volume", label: "Громкость заказов зрителей (%)", type: "range", default: 30, cmd: "!vol" },
 { key: "playlistEnabled", label: "Включить фоновый плейлист", type: "checkbox", default: false, cmd: "!bgplay" },
 { key: "playlistUrls", label: "Ссылки для фона (каждая с новой строки)", type: "textarea", default: defaultPlaylist },
 { key: "playlistShuffle", label: "Случайный порядок (Shuffle)", type: "checkbox", default: true },
-{ key: "bgVolume", label: "Громкость фоновой музыки (%)", type: "range", default: 15 }
+{ key: "bgVolume", label: "Громкость фоновой музыки (%)", type: "range", default: 15, cmd: "!bgvol" }
 ]
 },
 {

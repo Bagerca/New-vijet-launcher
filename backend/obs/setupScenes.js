@@ -1,4 +1,4 @@
-/* ФАЙЛ: backend/obs/setupScenes.js — v1 (авто-настройка коллекции, сцен, виджетов и лейаута пака) */
+/* ФАЙЛ: backend/obs/setupScenes.js — v2 (авто-настройка коллекции, сцен, виджетов и лейаута пака; сцена стримера сохраняется) */
 const { obs, delay, connectObs, safeDisconnect } = require('./connection');
 const { enforceSingleItem, removeIfPresent, listItems } = require('./sceneItems');
 const {
@@ -31,12 +31,25 @@ function resolvePlaceholder(placeholder, ctx) {
 
 async function setupScenes(sendLog, portHttp) {
   try {
+    // Сцена, на которой стример был ДО авто-настройки. Читаем до любых переключений.
+    let previousSceneName = null;
+    try {
+      const before = await obs.call('GetSceneList');
+      previousSceneName = (before && before.currentProgramSceneName) || null;
+      console.log(`[OBS] Сцена до авто-настройки: ${previousSceneName || 'не определена'}`);
+    } catch (e) {
+      console.warn('[OBS] Не удалось прочитать текущую сцену до настройки:', e.message);
+    }
+
+    let collectionChanged = false;
     const { sceneCollections, currentSceneCollectionName } = await obs.call('GetSceneCollectionList');
     if (!sceneCollections.includes(COLLECTION_NAME)) {
       await obs.call('CreateSceneCollection', { sceneCollectionName: COLLECTION_NAME });
+      collectionChanged = true;
       await delay(1000);
     } else if (currentSceneCollectionName !== COLLECTION_NAME) {
       await obs.call('SetCurrentSceneCollection', { sceneCollectionName: COLLECTION_NAME });
+      collectionChanged = true;
       await delay(1000);
     }
 
@@ -52,7 +65,7 @@ async function setupScenes(sendLog, portHttp) {
     for (const sName of allScenesToCreate) {
       if (!existingSceneNames.includes(sName)) await obs.call('CreateScene', { sceneName: sName });
     }
-    await obs.call('SetCurrentProgramScene', { sceneName: PACK_SCENES[0] });
+    // Принудительное переключение на «Начало» убрано: эфир остаётся на сцене стримера.
 
     if (desktopName) await enforceSingleItem(SYS_AUDIO_SCENE, desktopName);
     if (micName) await enforceSingleItem(MIC_AUDIO_SCENE, micName);
@@ -91,7 +104,6 @@ async function setupScenes(sendLog, portHttp) {
     for (const sceneName of PACK_SCENES) {
       const layoutItems = LAYOUT[sceneName] || {};
       const layoutWidgetNames = [];
-
       for (const [placeholderName, transform] of Object.entries(layoutItems)) {
         const actualName = resolvePlaceholder(placeholderName, placeholderCtx);
         if (!actualName) continue;
@@ -135,6 +147,35 @@ async function setupScenes(sendLog, portHttp) {
           console.warn('[OBS] Не удалось удалить источник:', item.sourceName, e.message);
         }
       }
+    }
+
+    // === Возврат сцены стримера ===
+    // Если коллекция не менялась, OBS и так остался на прежней сцене —
+    // здесь только страховочный возврат и корректный старт при смене коллекции.
+    try {
+      const after = await obs.call('GetSceneList');
+      const finalNames = (after.scenes || []).map(s => s.sceneName);
+      const currentName = after.currentProgramSceneName || null;
+      if (previousSceneName && finalNames.includes(previousSceneName)) {
+        if (currentName !== previousSceneName) {
+          await obs.call('SetCurrentProgramScene', { sceneName: previousSceneName });
+          console.log(`[OBS] Сцена возвращена: ${previousSceneName}`);
+        }
+        sendLog(`Сцена сохранена: «${previousSceneName}» — эфир не переключён.`, 'info');
+      } else if (collectionChanged) {
+        // Прежняя сцена принадлежит другой коллекции и здесь не существует.
+        // Оставляем то, что OBS выбрал сам, кроме служебных сцен звука и пустого состояния.
+        const isUtility = !currentName
+          || currentName === SYS_AUDIO_SCENE
+          || currentName === MIC_AUDIO_SCENE
+          || currentName === LEGACY_AUDIO_SCENE;
+        if (isUtility && finalNames.includes(PACK_SCENES[0])) {
+          await obs.call('SetCurrentProgramScene', { sceneName: PACK_SCENES[0] });
+          sendLog(`Коллекция пака открыта впервые — стартовая сцена: «${PACK_SCENES[0]}».`, 'info');
+        }
+      }
+    } catch (e) {
+      console.warn('[OBS] Не удалось вернуть сцену стримера:', e.message);
     }
 
     sendLog('✅ Сцены перестроены! Выгруженный конфиг применен успешно.', 'success');

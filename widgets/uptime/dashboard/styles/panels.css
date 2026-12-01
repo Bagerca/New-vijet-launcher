@@ -1,0 +1,42 @@
+/* ФАЙЛ: widgets/uptime/dashboard/styles/panels.css — v1 (настройки, телеметрия, чипы) */
+.ut-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--space-md); align-items: start; }
+.ut-panel { display: flex; flex-direction: column; gap: 12px; background: var(--ut-surface-2); border: 1px solid var(--ut-line); padding: 20px; border-radius: var(--radius-md); }
+.ut-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--ut-line); }
+.ut-label { font-size: 11px; font-weight: 800; color: var(--ut-ink-3); letter-spacing: 1px; text-transform: uppercase; display: block; }
+.ut-note { font-size: 11px; color: var(--ut-ink-3); line-height: 1.55; font-weight: 600; }
+.ut-color-row { display: flex; align-items: center; gap: 10px; background: var(--ut-field); border: 1px solid var(--ut-line); padding: 9px 12px; border-radius: var(--radius-sm); }
+.ut-color-row > span:first-child { font-size: 12px; font-weight: 700; color: var(--ut-ink-3); flex: 1; }
+.ut-hex { font-family: var(--font-mono); font-size: 11px; color: var(--ut-ink-2); text-transform: uppercase; }
+.ut-color { -webkit-appearance: none; appearance: none; width: 30px; height: 30px; flex-shrink: 0; border: none; border-radius: 8px; cursor: pointer; background: transparent; padding: 0; }
+.ut-color::-webkit-color-swatch-wrapper { padding: 0; }
+.ut-color::-webkit-color-swatch { border: 2px solid var(--ut-line-2); border-radius: 8px; }
+.ut-actions { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 4px; }
+.ut-cmds { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--ut-line); }
+.ut-cmds-head { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; color: var(--ut-ink-3); line-height: 1.4; }
+.ut-cmds-head svg { width: 14px; height: 14px; color: var(--ut-hot); flex-shrink: 0; }
+.ut-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ut-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: var(--radius-full); border: 1px solid var(--ut-line-2); background: var(--ut-field); color: var(--ut-ink-2); cursor: pointer; font-family: inherit; transition: all 0.18s ease; }
+.ut-chip code { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--ut-live); }
+.ut-chip-ic { display: flex; align-items: center; opacity: 0.5; transition: opacity 0.18s ease; }
+.ut-chip-ic svg { width: 12px; height: 12px; }
+.ut-chip:hover { border-color: var(--ut-live); background: var(--ut-live-dim); transform: translateY(-1px); }
+.ut-chip:hover .ut-chip-ic { opacity: 1; }
+.ut-chip:active { transform: scale(0.96); }
+.ut-chip.is-copied { border-color: var(--ut-ok); background: var(--ut-ok-dim); }
+.ut-chip.is-copied .ut-chip-ic { opacity: 1; color: var(--ut-ok); }
+.ut-tel { display: flex; flex-direction: column; gap: 6px; }
+.ut-tel-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; background: var(--ut-field); border: 1px solid var(--ut-line); border-radius: var(--radius-sm); animation: utRowIn 0.24s ease; }
+@keyframes utRowIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+.ut-tel-name { font-size: 11px; font-weight: 700; color: var(--ut-ink-3); }
+.ut-tel-val { font-family: var(--font-mono); font-size: 12px; font-weight: 800; color: var(--ut-ink); text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ut-tel-val.is-time { color: var(--ut-live); font-size: 14px; }
+.ut-info-list { list-style: none; display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; }
+.ut-info-list li { position: relative; padding-left: 16px; font-size: 11.5px; line-height: 1.6; color: var(--ut-ink-3); font-weight: 600; }
+.ut-info-list li::before { content: ''; position: absolute; left: 0; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: linear-gradient(135deg, var(--ut-live), var(--ut-hot)); }
+.ut-info-list b { color: var(--ut-ink-2); font-weight: 800; }
+@media (max-width: 1250px) {
+	.ut-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+	.ut-panel-head { flex-direction: column; align-items: flex-start; }
+}

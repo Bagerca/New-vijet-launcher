@@ -1,4 +1,4 @@
-/* ФАЙЛ: widgets/chat/dashboard/constants.js — v3 (CSS v5: режим ширины бабла) */
+/* ФАЙЛ: widgets/chat/dashboard/constants.js — v3 (+ чип !chatnick, CSS v5) */
 import { icons } from '../../../js/utils/icons.js';
 export const ic = (n) => (typeof icons[n] === 'function' ? icons[n]() : '');
 export const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -7,7 +7,7 @@ export const LOG_KEY = 'cd_chat_log_v1';
 export const LOG_MAX = 80;
 export const ARM_MS = 3000;
 export const WIDGET_W = 540, WIDGET_H = 1040;
-export const SCENE_W = 1920, SCENE_H = 1080, OBS_X = 1380;
+export const SCENE_W = 1920, SCENE_H = 1080, OBS_X = 1350;
 export const COLORS = ['#ff4d85', '#00e5ff', '#00ff66', '#ff8c00', '#9146ff', '#ffd166', '#ff0050', '#24a1de'];
 export const EMOTE_CHIPS = ['Kappa', 'LUL', 'Keepo', 'Kreygasm', 'BibleThump', 'WutFace', 'HeyGuys', 'SeemGood'];
 export const PRESETS = [
@@ -37,8 +37,9 @@ export const COMMANDS = [
 { cmd: '!chat', copy: '!chat on', title: 'Показать / скрыть чат: on, off' },
 { cmd: '!chatskin', copy: '!chatskin neon', title: 'Скин бабла (включая персональные из реестра)' },
 { cmd: '!chatlife', copy: '!chatlife 30', title: 'Время жизни сообщения (0 — всегда)' },
-{ cmd: '!chatmax', copy: '!chatmax 10', title: 'Максимум сообщений в кадре' },
-{ cmd: '!chatsz', copy: '!chatsz 22', title: 'Размер текста' },
+{ cmd: '!chatmax', copy: '!chatmax 8', title: 'Максимум сообщений в кадре' },
+{ cmd: '!chatsz', copy: '!chatsz 26', title: 'Размер текста сообщения (14–40)' },
+{ cmd: '!chatnick', copy: '!chatnick 21', title: 'Размер ника (12–32), аватар тянется за ним' },
 { cmd: '!chatbg', copy: '!chatbg ffffff', title: 'Цвет фона бабла' },
 { cmd: '!chatop', copy: '!chatop 90', title: 'Плотность фона, %' },
 { cmd: '!chatc', copy: '!chatc 2c2c2e', title: 'Цвет текста' },

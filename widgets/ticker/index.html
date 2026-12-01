@@ -1,22 +1,21 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8">
-  <title>Smart Ticker</title>
-  <link rel="stylesheet" href="style.css">
+<meta charset="UTF-8">
+<title>Smart Ticker</title>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-  
-  <div id="ticker-container" class="hidden">
-    <div id="ticker-badge">
-        <div class="t-dot"></div>
-        <span id="ticker-badge-text">СИСТЕМА</span>
-    </div>
-    <div id="ticker-mask">
-        <div id="ticker-text"></div>
-    </div>
-  </div>
-
-  <script src="script.js"></script>
+<div id="ticker-container" class="hidden">
+<div id="ticker-badge">
+<div class="t-dot"></div>
+<span id="ticker-badge-text">ИНФО</span>
+</div>
+<div id="ticker-mask">
+<div id="ticker-text"></div>
+</div>
+</div>
+<script src="../shared/tmi.min.js"></script>
+<script type="module" src="script.js"></script>
 </body>
 </html>

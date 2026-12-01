@@ -1,130 +1,229 @@
-import { icons } from '/js/utils/icons.js';
+/* ФАЙЛ: widgets/goal/script.js — v2 (WidgetCore, телеметрия GOAL_STATE, симуляция, мастер-команды) */
+import { WidgetCore } from '../shared/WidgetCore.js';
+import { icons } from '../../js/utils/icons.js';
 
-const GoalModule = {
-  currentFollowers: -1,
-  displayFollowers: 0, 
-  animationFrameId: null,
-  target: 200,
-  title: "ФОЛЛОВЕРЫ:",
-  channel: "",
+const PARAMS = new URLSearchParams(window.location.search);
+const IS_PREVIEW = PARAMS.get('preview') === '1';
+const SOURCE = IS_PREVIEW ? 'preview' : 'obs';
+const POLL_MS = 30000;
+const HEARTBEAT_MS = 5000;
 
-  init: function() {
-    document.getElementById('goal-icon').innerHTML = icons.target();
-    this.fetchData();
-    setInterval(() => this.fetchData(), 30000);
-  },
-
-  updateConfig: function(globalConfig) {
-    if (globalConfig.twitchChannel) this.channel = globalConfig.twitchChannel;
-    
-    const goalConf = globalConfig.widgets?.goal || {};
-    
-    if (goalConf.goalTarget) this.target = parseInt(goalConf.goalTarget);
-    if (goalConf.goalTitle) this.title = goalConf.goalTitle;
-    
-    if (goalConf.goalColor) {
-      document.getElementById('goal-container').style.setProperty('--goal-color', goalConf.goalColor);
-    }
-
-    document.getElementById('goal-title-el').textContent = this.title;
-    document.getElementById('goal-max').textContent = this.target;
-
-    if (this.currentFollowers !== -1) {
-      this.animateValue(this.currentFollowers, true);
-    }
-  },
-
-  fetchData: async function() {
-    if (!this.channel) return;
-    try {
-      const res = await fetch(`https://api.ivr.fi/v2/twitch/user?login=${this.channel}`);
-      if (!res.ok) return;
-      const data = await res.json();
-      
-      if (data && data.length > 0) {
-        const followers = data[0].followers || 0;
-        if (followers !== this.currentFollowers) {
-          this.animateValue(followers);
-        }
-      }
-    } catch (err) { 
-      console.warn("[Goal] Не удалось обновить фолловеров."); 
-    }
-  },
-
-  animateValue: function(targetValue, forceUpdate = false) {
-    const elCurrent = document.getElementById('goal-current');
-    const elBar = document.getElementById('goal-bar-fill');
-    const elIcon = document.getElementById('goal-icon');
-    const maxTarget = this.target;
-    const container = document.getElementById('goal-container');
-
-    const isFirstLoad = this.currentFollowers === -1 || forceUpdate;
-    this.currentFollowers = targetValue;
-
-    let percent = Math.min((targetValue / maxTarget) * 100, 100);
-    elBar.style.width = `${percent}%`;
-
-    if (targetValue >= maxTarget) container.classList.add('goal-completed');
-    else container.classList.remove('goal-completed');
-
-    if (!isFirstLoad && this.displayFollowers < targetValue) {
-      elIcon.classList.remove('icon-beat');
-      void elIcon.offsetWidth; 
-      elIcon.classList.add('icon-beat');
-    }
-
-    const startValue = this.displayFollowers;
-    const diff = Math.abs(targetValue - startValue);
-    const duration = diff <= 1 ? 400 : Math.min(1500, Math.max(600, diff * 50));
-    const startTime = performance.now();
-
-    const updateCounter = (currentTime) => {
-      const elapsed = currentTime - startTime;
-      const progress = Math.min(elapsed / duration, 1);
-      const easeOut = progress === 1 ? 1 : 1 - Math.pow(2, -10 * progress);
-      
-      this.displayFollowers = Math.floor(startValue + (targetValue - startValue) * easeOut);
-      elCurrent.innerText = this.displayFollowers;
-
-      if (progress < 1) {
-        this.animationFrameId = requestAnimationFrame(updateCounter);
-      } else {
-        elCurrent.innerText = targetValue;
-        this.displayFollowers = targetValue;
-        if (!isFirstLoad && diff > 0) {
-          elCurrent.classList.add('pop-text');
-          setTimeout(() => elCurrent.classList.remove('pop-text'), 300);
-        }
-      }
-    };
-
-    cancelAnimationFrame(this.animationFrameId);
-    this.animationFrameId = requestAnimationFrame(updateCounter);
-  }
-};
-
-function connectWS() {
-  const ws = new WebSocket('ws://localhost:42069');
-  ws.onmessage = (event) => {
-    try {
-      const message = JSON.parse(event.data);
-      if (message.event === 'CONFIG_UPDATED') {
-        GoalModule.updateConfig(message.data);
-      }
-    } catch (e) { }
-  };
-  ws.onclose = () => setTimeout(connectWS, 3000);
+function clampInt(value, min, max, fallback) {
+	const n = parseInt(value, 10);
+	if (isNaN(n)) return fallback;
+	return Math.max(min, Math.min(max, n));
+}
+function isTrue(v) { return v === true || String(v) === 'true'; }
+function normalizeHex(value, fallback) {
+	let h = String(value ?? '').trim();
+	if (!h) return fallback;
+	if (!h.startsWith('#')) h = '#' + h;
+	if (/^#[0-9a-f]{3}$/i.test(h)) h = '#' + h.slice(1).split('').map(c => c + c).join('');
+	return /^#[0-9a-f]{6}$/i.test(h) ? h.toLowerCase() : fallback;
 }
 
-fetch('http://localhost:42069/api/config')
-  .then(res => res.json())
-  .then(config => {
-    GoalModule.updateConfig(config);
-    GoalModule.init();
-    connectWS();
-  })
-  .catch(() => {
-    GoalModule.init();
-    connectWS();
-  });
+const GoalModule = {
+	container: document.getElementById('goal-container'),
+	barEl: document.getElementById('goal-bar-fill'),
+	currentEl: document.getElementById('goal-current'),
+	maxEl: document.getElementById('goal-max'),
+	titleEl: document.getElementById('goal-title-el'),
+	iconEl: document.getElementById('goal-icon'),
+	realFollowers: -1,
+	displayFollowers: 0,
+	simulated: null,
+	animationFrameId: null,
+	target: 200,
+	title: 'ФОЛЛОВЕРЫ:',
+	color: '#00ff66',
+	active: true,
+	channel: '',
+	_booted: false,
+	_lastReport: 0,
+	_reportTimer: null,
+
+	init() {
+		if (this.iconEl) this.iconEl.innerHTML = icons.target();
+		setInterval(() => this.fetchData(), POLL_MS);
+		setInterval(() => this.report(true), HEARTBEAT_MS);
+		console.log(`[Goal:${SOURCE}] v2 запущен (WidgetCore + телеметрия)`);
+	},
+
+	applyConfig(conf, channel) {
+		if (channel) this.channel = channel;
+		if (!conf || !this.container) return;
+		this.active = conf.isActive === undefined ? true : isTrue(conf.isActive);
+		this.target = clampInt(conf.goalTarget, 1, 1000000, 200);
+		this.title = String(conf.goalTitle ?? 'ФОЛЛОВЕРЫ:');
+		this.color = normalizeHex(conf.goalColor, '#00ff66');
+		this.container.style.setProperty('--goal-color', this.color);
+		if (this.titleEl) this.titleEl.textContent = this.title;
+		if (this.maxEl) this.maxEl.textContent = String(this.target);
+		this.applyVisibility();
+		this.refreshProgress(!this._booted);
+		this.report();
+	},
+
+	applyVisibility() {
+		if (!this.container) return;
+		if (this.active) {
+			if (this.container.classList.contains('is-hidden')) {
+				this.container.classList.remove('is-hidden');
+				// Перезапуск входной анимации после скрытия.
+				this.container.style.animation = 'none';
+				void this.container.offsetWidth;
+				this.container.style.animation = '';
+			}
+		} else {
+			this.container.classList.add('is-hidden');
+		}
+	},
+
+	effectiveFollowers() {
+		return this.simulated !== null ? this.simulated : Math.max(0, this.realFollowers);
+	},
+
+	async fetchData() {
+		if (!this.channel) return;
+		try {
+			const clean = this.channel.replace(/[@#]/g, '').trim().toLowerCase();
+			const res = await fetch(`https://api.ivr.fi/v2/twitch/user?login=${clean}`);
+			if (!res.ok) return;
+			const data = await res.json();
+			if (data && data.length > 0) {
+				const followers = Number(data[0].followers) || 0;
+				const prev = this.realFollowers;
+				this.realFollowers = followers;
+				if (prev >= 0 && followers > prev && this.simulated === null) {
+					WidgetCore.sendAction('GOAL_GAIN', { source: SOURCE, delta: followers - prev, followers, ts: Date.now() });
+				}
+				if (this.simulated === null) this.refreshProgress(prev < 0);
+				this.report();
+			}
+		} catch (err) {
+			console.warn('[Goal] Не удалось обновить фолловеров:', err && err.message);
+		}
+	},
+
+	refreshProgress(force) {
+		if (!this.container) return;
+		const value = this.effectiveFollowers();
+		const percent = Math.min(100, (value / Math.max(1, this.target)) * 100);
+		if (this.barEl) this.barEl.style.width = `${percent}%`;
+		this.container.classList.toggle('goal-completed', value >= this.target);
+		this.container.classList.toggle('is-sim', this.simulated !== null);
+		this.animateValue(value, force);
+	},
+
+	animateValue(targetValue, forceUpdate = false) {
+		if (!this.currentEl) return;
+		const startValue = this.displayFollowers;
+		const isFirstLoad = !this._booted || forceUpdate;
+		if (!isFirstLoad && startValue < targetValue && this.iconEl) {
+			this.iconEl.classList.remove('icon-beat');
+			void this.iconEl.offsetWidth;
+			this.iconEl.classList.add('icon-beat');
+		}
+		const diff = Math.abs(targetValue - startValue);
+		const duration = diff <= 1 ? 400 : Math.min(1500, Math.max(600, diff * 50));
+		const startTime = performance.now();
+		const step = (now) => {
+			const progress = Math.min((now - startTime) / duration, 1);
+			const ease = progress === 1 ? 1 : 1 - Math.pow(2, -10 * progress);
+			this.displayFollowers = Math.floor(startValue + (targetValue - startValue) * ease);
+			this.currentEl.innerText = String(this.displayFollowers);
+			if (progress < 1) {
+				this.animationFrameId = requestAnimationFrame(step);
+			} else {
+				this.displayFollowers = targetValue;
+				this.currentEl.innerText = String(targetValue);
+				if (!isFirstLoad && diff > 0) {
+					this.currentEl.classList.add('pop-text');
+					setTimeout(() => this.currentEl.classList.remove('pop-text'), 300);
+				}
+			}
+		};
+		cancelAnimationFrame(this.animationFrameId);
+		this.animationFrameId = requestAnimationFrame(step);
+		this._booted = true;
+	},
+
+	simulate(value) {
+		this.simulated = value === null ? null : clampInt(value, 0, 1000000, 0);
+		this.refreshProgress(false);
+		this.report(true);
+	},
+
+	report(force) {
+		const now = Date.now();
+		if (!force && now - this._lastReport < 300) {
+			if (this._reportTimer) return;
+			this._reportTimer = setTimeout(() => { this._reportTimer = null; this.report(true); }, 320);
+			return;
+		}
+		this._lastReport = now;
+		const followers = this.effectiveFollowers();
+		WidgetCore.sendAction('GOAL_STATE', {
+			source: SOURCE,
+			active: this.active,
+			followers,
+			realFollowers: Math.max(0, this.realFollowers),
+			simulated: this.simulated !== null,
+			target: this.target,
+			title: this.title,
+			color: this.color,
+			percent: Math.min(100, (followers / Math.max(1, this.target)) * 100),
+			completed: followers >= this.target,
+			channel: this.channel || null,
+			ts: now
+		});
+	},
+
+	handleAction(action, payload = {}) {
+		if (action === 'GOAL_REQUEST_STATE') { this.report(true); return; }
+		if (action === 'GOAL_SIMULATE') {
+			const scope = String(payload.target || 'preview');
+			if (scope !== 'all' && scope !== SOURCE) return;
+			this.simulate(payload.followers === null || payload.followers === undefined ? null : Number(payload.followers));
+		}
+	},
+
+	handleChat(cmd, args) {
+		// Команды приходят и мастеру, и слейвам через шину — пишет только мастер.
+		if (!WidgetCore.isMaster) return;
+		const conf = { ...(WidgetCore.globalConfig?.widgets?.goal || {}) };
+		let changed = false;
+		if (cmd === '!goalshow') {
+			const arg = (args[0] || '').toLowerCase();
+			const cur = conf.isActive === undefined ? true : isTrue(conf.isActive);
+			conf.isActive = arg === 'on' ? true : (arg === 'off' ? false : !cur);
+			changed = true;
+		} else if (cmd === '!goal') {
+			const n = parseInt(args[0], 10);
+			if (!isNaN(n)) { conf.goalTarget = Math.max(1, Math.min(1000000, n)); changed = true; }
+		} else if (cmd === '!goaltext') {
+			const text = (args || []).join(' ').trim();
+			if (text) { conf.goalTitle = text; changed = true; }
+		} else if (cmd === '!goalc') {
+			const hex = normalizeHex(args[0], null);
+			if (hex) { conf.goalColor = hex; changed = true; }
+		}
+		if (changed) {
+			WidgetCore.updateWidgetConfig('goal', conf);
+			console.log(`[Goal] ${cmd} применена`);
+		}
+	}
+};
+
+GoalModule.init();
+
+WidgetCore.init({
+	widgetId: 'goal',
+	source: SOURCE,
+	onConfigUpdate: (config) => {
+		if (config?.widgets?.goal) GoalModule.applyConfig(config.widgets.goal, config.twitchChannel);
+	},
+	onSocketOpen: () => GoalModule.report(true),
+	onWidgetAction: (action, payload) => GoalModule.handleAction(action, payload),
+	onTwitchCommand: (cmd, args) => GoalModule.handleChat(cmd, args)
+});

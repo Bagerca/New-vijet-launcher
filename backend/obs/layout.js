@@ -1,4 +1,4 @@
-/* ФАЙЛ: backend/obs/layout.js — v2 (чат на игровой сцене: координаты из ручного экспорта, index 2 / X 6 / Y 296) */
+/* ФАЙЛ: backend/obs/layout.js — v4 (плеер — «шапка» чат-колонки на Общении, Начале и Конце; чат уходит под него) */
 const COLLECTION_NAME = 'New Stream Pack';
 const SYS_AUDIO_SCENE = '⚙️ [Ядро] Звук (Система)';
 const MIC_AUDIO_SCENE = '⚙️ [Ядро] Звук (Микрофон)';
@@ -43,12 +43,23 @@ audioAny: [
 videoAny: ['dshow_input', 'monitor_capture', 'window_capture', 'game_capture']
 };
 // ==== ИДЕАЛЬНЫЙ ЛЕЙАУТ (Извлечен из ручной выгрузки пользователя) ====
-// Чат на сценах Начало/Конец: источник 540×1040 @ 0.92 с обрезкой пустого верха (cropTop 80).
-// Колонка баблов 460px ложится во внутренние поля карточки (1410..1870),
-// низ колонки ≈ 1030 (нижнее поле карточки), верх 163 (под заголовком).
-// Карточка чата стоит на 1390 — зазор 30px от центральной карточки (край 1360).
-// Игровая сцена: чат подвинут вручную (index 2, X 6, Y 296, cropTop 347) и лежит НИЖЕ заглушки Blur —
-// приватный режим закрывает и чат. Записи сцены идут по возрастанию index: порядок применения важен.
+//
+// ЧАТ. Источник 540×1040, внутри бабл 500px + gutter 20px с каждой стороны.
+// Начало/Конец: scale 0.92, cropTop 80, pos 1392/163 → колонка баблов 1410..1870 (460px),
+// низ ≈1030 (нижнее поле карточки), верх 163 (под заголовком «Чат трансляции»).
+// Карточка-колодец стоит на 1390 — зазор 30px от центральной карточки (край 1360).
+// Общение: чат сдвинут левее (X 1350) → баблы 1370..1870, справа 50px воздуха.
+// Игра: чат подвинут вручную (index 2, X 6, Y 296, cropTop 347) и лежит НИЖЕ заглушки Blur —
+// приватный режим закрывает и чат.
+//
+// ПЛЕЕР. Источник 480×380, но видимая карточка внутри — 420×312 (видео 236 + gap 12 + инфобар 64),
+// отцентрована: поля 30px по горизонтали и 34px по вертикали. Масштаб считаем ОТ ВИДИМЫХ 420px:
+//   Общение:      500 / 420 ≈ 1.19 → карточка 1370..1870, верх ≈40, низ ≈412 (X 1334, Y 0)
+//   Начало/Конец: 460 / 420 ≈ 1.10 → карточка 1410..1872, верх ≈149, низ ≈493 (X 1377, Y 112)
+// Плеер стоит ВЫШЕ чата (лента уходит под него) и, на Начале/Конце, НИЖЕ Blur —
+// приватный режим накрывает колонку целиком. Алерты/шoutout/смайлы остаются поверх всего.
+//
+// ВАЖНО: записи сцены идут по возрастанию index — порядок применения SetSceneItemIndex критичен.
 const LAYOUT = {
 '🔴 [Сцена] Начало': {
 'Виджет: Экран Начала': { index: 0, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
@@ -56,13 +67,14 @@ const LAYOUT = {
 'Виджет: Таймер стрима (Uptime)': { index: 2, positionX: 606, positionY: 980, scaleX: 1, scaleY: 1 },
 'Виджет: Соцсети': { index: 3, positionX: 0, positionY: 960, scaleX: 1, scaleY: 1 },
 'Виджет: Чат Twitch': { index: 4, positionX: 1392, positionY: 163, scaleX: 0.92, scaleY: 0.92, cropTop: 80 },
-'Виджет: Шкала цели': { index: 5, positionX: 472, positionY: 0, scaleX: 1.29, scaleY: 1.29 },
-'Виджет: Заглушка (Blur)': { index: 6, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
-'Виджет: Оповещения (Alerts)': { index: 7, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
-'Виджет: Реклама (Shoutout)': { index: 8, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
-'Виджет: Летящие смайлы': { index: 9, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
-'Виджет: Озвучка (TTS)': { index: 10, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
-'__SYS_AUDIO__': { index: 11, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 }
+'Виджет: YouTube Плеер': { index: 5, positionX: 1377, positionY: 112, scaleX: 1.1, scaleY: 1.1 },
+'Виджет: Шкала цели': { index: 6, positionX: 472, positionY: 0, scaleX: 1.29, scaleY: 1.29 },
+'Виджет: Заглушка (Blur)': { index: 7, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
+'Виджет: Оповещения (Alerts)': { index: 8, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
+'Виджет: Реклама (Shoutout)': { index: 9, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
+'Виджет: Летящие смайлы': { index: 10, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
+'Виджет: Озвучка (TTS)': { index: 11, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
+'__SYS_AUDIO__': { index: 12, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 }
 },
 '🗣 [Сцена] Общение': {
 'Виджет: Фон Общения': { index: 0, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
@@ -76,8 +88,8 @@ const LAYOUT = {
 'Виджет: Таймер стрима (Uptime)': { index: 8, positionX: 560, positionY: 885, scaleX: 1, scaleY: 1 },
 'Виджет: Шкала цели': { index: 9, positionX: 880, positionY: 880, scaleX: 1, scaleY: 1 },
 'Виджет: Счетчик смертей': { index: 10, positionX: 1069, positionY: 108, scaleX: 1, scaleY: 1 },
-'Виджет: Чат Twitch': { index: 11, positionX: 1380, positionY: 0, scaleX: 1, scaleY: 1 },
-'Виджет: YouTube Плеер': { index: 12, positionX: 1410, positionY: 0, scaleX: 1, scaleY: 1 },
+'Виджет: Чат Twitch': { index: 11, positionX: 1350, positionY: 0, scaleX: 1, scaleY: 1 },
+'Виджет: YouTube Плеер': { index: 12, positionX: 1334, positionY: 0, scaleX: 1.19, scaleY: 1.19 },
 'Виджет: Летящие смайлы': { index: 13, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
 'Виджет: Реклама (Shoutout)': { index: 14, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
 'Виджет: Оповещения (Alerts)': { index: 15, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
@@ -112,14 +124,15 @@ const LAYOUT = {
 'Виджет: Таймер стрима (Uptime)': { index: 2, positionX: 606, positionY: 980, scaleX: 1, scaleY: 1 },
 'Виджет: Соцсети': { index: 3, positionX: 0, positionY: 960, scaleX: 1, scaleY: 1 },
 'Виджет: Чат Twitch': { index: 4, positionX: 1392, positionY: 163, scaleX: 0.92, scaleY: 0.92, cropTop: 80 },
-'Виджет: Шкала цели': { index: 5, positionX: 471, positionY: 0, scaleX: 1.29, scaleY: 1.29 },
-'Виджет: Заглушка (Blur)': { index: 6, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
-'Виджет: Оповещения (Alerts)': { index: 7, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
-'Виджет: Реклама (Shoutout)': { index: 8, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
-'Виджет: Летящие смайлы': { index: 9, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
-'Виджет: Озвучка (TTS)': { index: 10, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
-'__SYS_AUDIO__': { index: 11, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
-'__MIC_AUDIO__': { index: 12, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 }
+'Виджет: YouTube Плеер': { index: 5, positionX: 1377, positionY: 112, scaleX: 1.1, scaleY: 1.1 },
+'Виджет: Шкала цели': { index: 6, positionX: 471, positionY: 0, scaleX: 1.29, scaleY: 1.29 },
+'Виджет: Заглушка (Blur)': { index: 7, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
+'Виджет: Оповещения (Alerts)': { index: 8, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
+'Виджет: Реклама (Shoutout)': { index: 9, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
+'Виджет: Летящие смайлы': { index: 10, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
+'Виджет: Озвучка (TTS)': { index: 11, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
+'__SYS_AUDIO__': { index: 12, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 },
+'__MIC_AUDIO__': { index: 13, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1 }
 }
 };
 module.exports = {
