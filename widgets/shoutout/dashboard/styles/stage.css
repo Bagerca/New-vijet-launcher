@@ -1,0 +1,52 @@
+/* ФАЙЛ: widgets/shoutout/dashboard/styles/stage.css — v1 (стенд 1920×1080 с моком сцены, без off-скрима) */
+.so-stage {
+  position: relative; width: 100%;
+  aspect-ratio: 16 / 9; max-height: 460px; min-height: 240px;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--so-line-2);
+  overflow: hidden;
+  background-color: var(--so-deep);
+  background-image:
+    radial-gradient(circle at 50% 40%, var(--so-surface-2) 0%, transparent 66%),
+    linear-gradient(180deg, var(--so-surface) 0%, var(--so-deep) 100%);
+  transition: border-color 0.35s ease, box-shadow 0.35s ease;
+  box-shadow: 0 0 32px var(--so-hot-dim), inset 0 0 70px var(--so-shadow);
+}
+.so-stage.is-live { border-color: var(--so-hot); box-shadow: 0 0 34px var(--so-hot-glow), inset 0 0 70px var(--so-shadow); }
+.so-stage-inner { position: absolute; top: 50%; left: 50%; transform-origin: center center; z-index: 2; }
+.so-mock { position: absolute; inset: 0; }
+.so-mock-grid {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(var(--so-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--so-grid-line) 1px, transparent 1px);
+  background-size: 80px 80px;
+}
+.so-mock-cam {
+  position: absolute; left: 60px; top: 200px; width: 440px; height: 290px;
+  border-radius: 24px; border: 3px solid var(--so-cyan);
+  background: linear-gradient(135deg, var(--so-cyan-dim), var(--so-hot-dim));
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 40px var(--so-cyan-dim);
+}
+.so-mock-cam em { font-style: normal; font-size: 34px; font-weight: 900; letter-spacing: 8px; color: var(--so-cyan); opacity: 0.6; }
+.so-mock-game {
+  position: absolute; left: 560px; top: 260px; width: 1000px; height: 560px;
+  border-radius: 24px; border: 2px dashed var(--so-line-2);
+  background: linear-gradient(135deg, var(--so-grid-line), transparent);
+  display: flex; align-items: center; justify-content: center;
+}
+.so-mock-game em { font-style: normal; font-size: 38px; font-weight: 900; letter-spacing: 10px; color: var(--so-ink-3); opacity: 0.45; }
+.so-mock-bar { position: absolute; left: 60px; bottom: 60px; width: 1500px; height: 66px; border-radius: 18px; background: var(--so-grid-line); border: 1px solid var(--so-line); }
+.so-frame-host { position: absolute; inset: 0; }
+.so-iframe { width: 100%; height: 100%; border: none; background: transparent; overflow: hidden; display: block; }
+.so-stage-loading { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--so-deep); color: var(--so-ink-3); font-weight: 700; font-size: 13px; transition: opacity 0.35s ease; }
+.so-stage-loading.is-hidden { opacity: 0; pointer-events: none; }
+.so-spinner { width: 18px; height: 18px; border: 2px solid var(--so-line-2); border-top-color: var(--so-hot); border-radius: 50%; animation: soSpin 0.8s linear infinite; }
+.so-stage-hud { position: absolute; top: 12px; left: 12px; z-index: 8; display: flex; gap: 8px; pointer-events: none; }
+.so-hud-chip { padding: 6px 13px; border-radius: var(--radius-full); background: var(--so-scrim); border: 1px solid var(--so-line-2); color: var(--so-ink-2); font-size: 10.5px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; backdrop-filter: blur(8px); transition: all 0.3s ease; }
+.so-hud-chip.is-live { border-color: var(--so-hot); color: var(--so-hot); box-shadow: 0 0 14px var(--so-hot-dim); }
+.so-hud-chip.is-warn { border-color: var(--so-warn); color: var(--so-warn); }
+@media (max-width: 900px) {
+  .so-stage { max-height: 320px; }
+}

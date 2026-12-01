@@ -1,0 +1,66 @@
+/* ФАЙЛ: widgets/particles/dashboard/styles/stage.css — v1 (стенд 1920×1080 с моком сцены под полем частиц) */
+.pt-stage {
+  position: relative; width: 100%;
+  aspect-ratio: 16 / 9; max-height: 460px; min-height: 240px;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--pt-line-2);
+  overflow: hidden;
+  background-color: var(--pt-deep);
+  background-image:
+    radial-gradient(circle at 50% 40%, var(--pt-surface-2) 0%, transparent 66%),
+    linear-gradient(180deg, var(--pt-surface) 0%, var(--pt-deep) 100%);
+  transition: border-color 0.35s ease, box-shadow 0.35s ease;
+  box-shadow: 0 0 32px var(--pt-cyan-dim), inset 0 0 70px var(--pt-shadow);
+}
+.pt-stage.is-live { border-color: var(--pt-cyan); box-shadow: 0 0 34px var(--pt-cyan-dim), inset 0 0 70px var(--pt-shadow); }
+.pt-stage.is-off { border-color: var(--pt-line); box-shadow: inset 0 0 70px var(--pt-shadow); }
+.pt-stage-inner { position: absolute; top: 50%; left: 50%; transform-origin: center center; z-index: 2; }
+
+.pt-mock { position: absolute; inset: 0; }
+.pt-mock-grid {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(var(--pt-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--pt-grid-line) 1px, transparent 1px);
+  background-size: 80px 80px;
+}
+.pt-mock-cam {
+  position: absolute; left: 60px; top: 200px; width: 440px; height: 290px;
+  border-radius: 24px; border: 3px solid var(--pt-neon);
+  background: linear-gradient(135deg, var(--pt-neon-dim), var(--pt-cyan-dim));
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 40px var(--pt-neon-dim);
+}
+.pt-mock-cam em { font-style: normal; font-size: 34px; font-weight: 900; letter-spacing: 8px; color: var(--pt-neon); opacity: 0.6; }
+.pt-mock-game {
+  position: absolute; left: 560px; top: 260px; width: 1000px; height: 560px;
+  border-radius: 24px; border: 2px dashed var(--pt-line-2);
+  background: linear-gradient(135deg, var(--pt-grid-line), transparent);
+  display: flex; align-items: center; justify-content: center;
+}
+.pt-mock-game em { font-style: normal; font-size: 38px; font-weight: 900; letter-spacing: 10px; color: var(--pt-ink-3); opacity: 0.45; }
+.pt-mock-bar { position: absolute; left: 60px; bottom: 60px; width: 1500px; height: 66px; border-radius: 18px; background: var(--pt-grid-line); border: 1px solid var(--pt-line); }
+
+.pt-frame-host { position: absolute; inset: 0; }
+.pt-iframe { width: 100%; height: 100%; border: none; background: transparent; overflow: hidden; display: block; }
+
+.pt-stage-loading { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--pt-deep); color: var(--pt-ink-3); font-weight: 700; font-size: 13px; transition: opacity 0.35s ease; }
+.pt-stage-loading.is-hidden { opacity: 0; pointer-events: none; }
+.pt-spinner { width: 18px; height: 18px; border: 2px solid var(--pt-line-2); border-top-color: var(--pt-cyan); border-radius: 50%; animation: ptSpin 0.8s linear infinite; }
+
+.pt-stage-off { position: absolute; inset: 0; z-index: 7; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 20px; background: var(--pt-scrim); backdrop-filter: blur(6px); transition: opacity 0.3s ease; }
+.pt-stage-off.is-hidden { opacity: 0; pointer-events: none; }
+.pt-stage-off-icon { color: var(--pt-ink-3); opacity: 0.8; animation: ptFloat 3s infinite alternate ease-in-out; }
+.pt-stage-off-icon svg { width: 38px; height: 38px; }
+@keyframes ptFloat { 0% { transform: translateY(0); } 100% { transform: translateY(-7px); } }
+.pt-stage-off-title { font-size: 17px; font-weight: 900; color: var(--pt-ink); }
+.pt-stage-off-sub { font-size: 12px; color: var(--pt-ink-2); max-width: 430px; line-height: 1.5; }
+
+.pt-stage-hud { position: absolute; top: 12px; left: 12px; z-index: 8; display: flex; gap: 8px; pointer-events: none; }
+.pt-hud-chip { padding: 6px 13px; border-radius: var(--radius-full); background: var(--pt-scrim); border: 1px solid var(--pt-line-2); color: var(--pt-ink-2); font-size: 10.5px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; backdrop-filter: blur(8px); transition: all 0.3s ease; }
+.pt-hud-chip.is-live { border-color: var(--pt-cyan); color: var(--pt-cyan); box-shadow: 0 0 14px var(--pt-cyan-dim); }
+.pt-hud-chip.is-warn { border-color: var(--pt-warn); color: var(--pt-warn); }
+
+@media (max-width: 900px) {
+  .pt-stage { max-height: 320px; }
+}

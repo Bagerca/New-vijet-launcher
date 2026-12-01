@@ -1,0 +1,59 @@
+/* ФАЙЛ: widgets/emotes/dashboard/styles/stage.css — v1 (стенд 1920×1080 с моком сцены) */
+.em-stage {
+  position: relative; width: 100%;
+  aspect-ratio: 16 / 9; max-height: 460px; min-height: 240px;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--em-line-2);
+  overflow: hidden;
+  background-color: var(--em-deep);
+  background-image:
+    radial-gradient(circle at 50% 40%, var(--em-surface-2) 0%, transparent 66%),
+    linear-gradient(180deg, var(--em-surface) 0%, var(--em-deep) 100%);
+  transition: border-color 0.35s ease, box-shadow 0.35s ease;
+  box-shadow: 0 0 32px var(--em-neon-dim), inset 0 0 70px var(--em-shadow);
+}
+.em-stage.is-live { border-color: var(--em-neon); box-shadow: 0 0 34px var(--em-neon-glow), inset 0 0 70px var(--em-shadow); }
+.em-stage.is-off { border-color: var(--em-line); box-shadow: inset 0 0 70px var(--em-shadow); }
+.em-stage-inner { position: absolute; top: 50%; left: 50%; transform-origin: center center; z-index: 2; }
+.em-mock { position: absolute; inset: 0; }
+.em-mock-grid {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(var(--em-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--em-grid-line) 1px, transparent 1px);
+  background-size: 80px 80px;
+}
+.em-mock-cam {
+  position: absolute; left: 60px; top: 200px; width: 440px; height: 290px;
+  border-radius: 24px; border: 3px solid var(--em-cyan);
+  background: linear-gradient(135deg, var(--em-cyan-dim), var(--em-hot-dim));
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 40px var(--em-cyan-dim);
+}
+.em-mock-cam em { font-style: normal; font-size: 34px; font-weight: 900; letter-spacing: 8px; color: var(--em-cyan); opacity: 0.6; }
+.em-mock-game {
+  position: absolute; left: 560px; top: 260px; width: 1000px; height: 560px;
+  border-radius: 24px; border: 2px dashed var(--em-line-2);
+  background: linear-gradient(135deg, var(--em-grid-line), transparent);
+  display: flex; align-items: center; justify-content: center;
+}
+.em-mock-game em { font-style: normal; font-size: 38px; font-weight: 900; letter-spacing: 10px; color: var(--em-ink-3); opacity: 0.45; }
+.em-mock-bar { position: absolute; left: 60px; bottom: 60px; width: 1500px; height: 66px; border-radius: 18px; background: var(--em-grid-line); border: 1px solid var(--em-line); }
+.em-frame-host { position: absolute; inset: 0; }
+.em-iframe { width: 100%; height: 100%; border: none; background: transparent; overflow: hidden; display: block; }
+.em-stage-loading { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--em-deep); color: var(--em-ink-3); font-weight: 700; font-size: 13px; transition: opacity 0.35s ease; }
+.em-stage-loading.is-hidden { opacity: 0; pointer-events: none; }
+.em-spinner { width: 18px; height: 18px; border: 2px solid var(--em-line-2); border-top-color: var(--em-neon); border-radius: 50%; animation: emSpin 0.8s linear infinite; }
+.em-stage-off { position: absolute; inset: 0; z-index: 7; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 20px; background: var(--em-scrim); backdrop-filter: blur(6px); transition: opacity 0.3s ease; }
+.em-stage-off.is-hidden { opacity: 0; pointer-events: none; }
+.em-stage-off-icon { color: var(--em-ink-3); opacity: 0.8; animation: emFloat 3s infinite alternate ease-in-out; }
+.em-stage-off-icon svg { width: 38px; height: 38px; }
+@keyframes emFloat { 0% { transform: translateY(0); } 100% { transform: translateY(-7px); } }
+.em-stage-off-title { font-size: 17px; font-weight: 900; color: var(--em-ink); }
+.em-stage-off-sub { font-size: 12px; color: var(--em-ink-2); max-width: 430px; line-height: 1.5; }
+.em-stage-hud { position: absolute; top: 12px; left: 12px; z-index: 8; display: flex; gap: 8px; pointer-events: none; }
+.em-hud-chip { padding: 6px 13px; border-radius: var(--radius-full); background: var(--em-scrim); border: 1px solid var(--em-line-2); color: var(--em-ink-2); font-size: 10.5px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; backdrop-filter: blur(8px); transition: all 0.3s ease; }
+.em-hud-chip.is-live { border-color: var(--em-neon); color: var(--em-neon); box-shadow: 0 0 14px var(--em-neon-dim); }
+@media (max-width: 900px) {
+  .em-stage { max-height: 320px; }
+}

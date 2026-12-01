@@ -1,49 +1,153 @@
-/* ФАЙЛ: js/components/sidebar.js — v2 (счётчик очереди на перенос у «Оверлеев (Старые)») */
+/* ФАЙЛ: js/components/sidebar.js — v3 (кибер-лиса, группы навигации, живой статус OBS/сервера/канала) */
 import { icons } from '../utils/icons.js';
 import { store } from '../store.js';
-import { migrationStats } from '../../data/v2Registry.js';
 
+/**
+* Единый источник навигации. Новый раздел = новая строка здесь,
+* роут регистрируется в js/app.js. Бейдж 'update' — слот под NEW у Дашборда.
+*/
+const NAV_GROUPS = [
+{
+id: 'overview',
+label: 'Обзор',
+items: [
+{ href: '#/home', label: 'Дашборд', icon: 'home', badge: 'update' }
+]
+},
+{
+id: 'stream',
+label: 'Стрим',
+items: [
+{ href: '#/widgets-v2', label: 'Оверлеи', icon: 'layers' },
+{ href: '#/remote', label: 'Управление', icon: 'remote' }
+]
+},
+{
+id: 'system',
+label: 'Система',
+items: [
+{ href: '#/settings', label: 'Настройки', icon: 'settings' },
+{ href: '#/guide', label: 'Инструкция', icon: 'guide' }
+]
+}
+];
+
+function esc(s) {
+return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function ic(name) {
+return typeof icons[name] === 'function' ? icons[name]() : '';
+}
+
+function cleanVer(v) {
+return String(v || '').replace(/^(?:pack-)?v+/i, '') || '1.0.0';
+}
+
+/** Снимок данных для футера/бренда — только то, что реально показываем. */
+function statusModel(state) {
+const s = state || {};
+return {
+obsOn: s.obsStatus === 'connected',
+srvOn: Boolean(s.serverOnline),
+channel: String(s.config?.twitchChannel || '').trim() || 'Не указан',
+version: cleanVer(s.updateInfo?.currentVersion),
+hasUpdate: Boolean(s.updateInfo?.hasUpdate)
+};
+}
+
+function footerSig(m) {
+return JSON.stringify([m.obsOn, m.srvOn, m.channel]);
+}
+
+function footerHtml(m) {
+return `
+<div class="sb-status-row" title="OBS Studio — WebSocket 4455">
+<span class="sb-status-name">${ic('obs')}<i>OBS</i></span>
+<span class="sb-status-val ${m.obsOn ? 'is-on' : 'is-off'}"><span class="sb-dot"></span><span class="sb-status-text">${m.obsOn ? 'Подключен' : 'Оффлайн'}</span></span>
+</div>
+<div class="sb-status-row" title="Локальный сервер лаунчера — порт 42069">
+<span class="sb-status-name">${ic('sync')}<i>Сервер</i></span>
+<span class="sb-status-val ${m.srvOn ? 'is-on' : 'is-off'}"><span class="sb-dot"></span><span class="sb-status-text">${m.srvOn ? 'Онлайн' : 'Оффлайн'}</span></span>
+</div>
+<div class="sb-channel" title="Канал Twitch: ${esc(m.channel)}">${ic('twitch')}<span class="sb-channel-name">${esc(m.channel)}</span></div>`;
+}
+
+function updateBadgeHtml(m) {
+return m.hasUpdate ? '<span class="sb-new">NEW</span>' : '';
+}
+
+/**
+* Разметка сайдбара. Вызывается из renderAppLayout при каждой смене экрана.
+* Живые обновления между рендерами делает syncSidebar() по подписке Store.
+*/
 export function Sidebar(currentPath) {
-  const isActive = (path) => currentPath === path ? 'active' : '';
-  const state = store.getState();
-  const updateInfo = state.updateInfo;
-  const updateBadge = updateInfo.hasUpdate ? `<span class="badge badge-update">NEW</span>` : '';
+const m = statusModel(store.getState());
+const groupsHtml = NAV_GROUPS.map(group => {
+const links = group.items.map(item => {
+const active = currentPath === item.href;
+const badgeSlot = item.badge === 'update'
+? `<span class="sb-new-slot" data-sb-update>${updateBadgeHtml(m)}</span>`
+: '';
+return `
+<a href="${item.href}" class="sb-link ${active ? 'active' : ''}" ${active ? 'aria-current="page"' : ''} title="${esc(item.label)}">
+<span class="sb-ic">${ic(item.icon)}</span>
+<span class="sb-label">${esc(item.label)}</span>
+${badgeSlot}
+</a>`;
+}).join('');
+return `
+<div class="sb-group" data-group="${group.id}">
+<span class="sb-group-label">${esc(group.label)}</span>
+${links}
+</div>`;
+}).join('');
 
-  let queueBadge = '';
-  try {
-    const stats = migrationStats(state.widgetsManifest);
-    if (stats.todoCount > 0) {
-      queueBadge = `<span class="nav-count" title="Виджетов без дашборда 2.0: ${stats.todoCount}">${stats.todoCount}</span>`;
-    }
-  } catch (e) {
-    console.warn('[Sidebar] Не удалось посчитать очередь переноса:', e);
-  }
-
-  return `
+return `
 <aside class="sidebar">
-<div class="brand">${icons.logo()} Stream Pack</div>
-<nav class="nav-menu">
-<a href="#/home" class="nav-link ${isActive('#/home')}">
-<span class="d-flex align-center gap-sm">${icons.home()} <span class="nav-text">Дашборд</span></span>
-${updateBadge}
+<a href="#/home" class="sb-brand" title="Stream Pack — на дашборд">
+<span class="sb-logo">${icons.foxLogo(38)}</span>
+<span class="sb-brand-text">
+<span class="sb-title">Stream<em>Pack</em></span>
+<span class="sb-version" data-sb-version>v${esc(m.version)}</span>
+</span>
 </a>
-<a href="#/widgets" class="nav-link ${isActive('#/widgets')}">
-<span class="d-flex align-center gap-sm">${icons.palette()} <span class="nav-text">Оверлеи (Старые)</span></span>
-${queueBadge}
-</a>
-<a href="#/widgets-v2" class="nav-link ${isActive('#/widgets-v2')}" style="color: var(--accent-primary);">
-<span class="d-flex align-center gap-sm">${icons.layers()} <span class="nav-text">Оверлеи 2.0 (Бета)</span></span>
-</a>
-<a href="#/remote" class="nav-link ${isActive('#/remote')}">
-<span class="d-flex align-center gap-sm">${icons.remote()} <span class="nav-text">Управление</span></span>
-</a>
-<a href="#/settings" class="nav-link ${isActive('#/settings')}">
-<span class="d-flex align-center gap-sm">${icons.settings()} <span class="nav-text">Настройки</span></span>
-</a>
-<a href="#/guide" class="nav-link ${isActive('#/guide')}">
-<span class="d-flex align-center gap-sm">${icons.guide()} <span class="nav-text">Инструкция</span></span>
-</a>
+<nav class="sb-nav" aria-label="Разделы приложения">
+${groupsHtml}
 </nav>
-</aside>
-`;
+<footer class="sb-footer" data-sb-footer data-sig="${esc(footerSig(m))}">
+${footerHtml(m)}
+</footer>
+</aside>`;
+}
+
+/**
+* Точечная синхронизация живых данных сайдбера без перерисовки layout.
+* Подписывается на Store один раз в js/app.js. Guard на отсутствующие узлы:
+* на error-экране сайдбара может не быть — это не ошибка.
+*/
+export function syncSidebar(state) {
+try {
+const m = statusModel(state);
+const footer = document.querySelector('[data-sb-footer]');
+if (footer) {
+const sig = footerSig(m);
+if (footer.dataset.sig !== sig) {
+footer.dataset.sig = sig;
+footer.innerHTML = footerHtml(m);
+}
+}
+const ver = document.querySelector('[data-sb-version]');
+if (ver) {
+const text = `v${m.version}`;
+if (ver.textContent !== text) ver.textContent = text;
+}
+const slot = document.querySelector('[data-sb-update]');
+if (slot) {
+const html = updateBadgeHtml(m);
+if (slot.innerHTML !== html) slot.innerHTML = html;
+}
+} catch (e) {
+console.warn('[Sidebar] Синхронизация статуса не удалась:', e);
+}
 }

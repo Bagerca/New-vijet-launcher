@@ -1,13 +1,21 @@
-/* ФАЙЛ: js/router.js — v4 (fallback-render: сломанный экран не оставляет пустой #app) */
+/* ФАЙЛ: js/router.js — v5 (карта редиректов: старые deep-ссылки живут, кнопка «Назад» не зацикливается) */
 export class Router {
-constructor(routes, store, renderLayout) {
+/**
+* @param {Object} routes карта '#/path' → View
+* @param {Object} store единый Store
+* @param {Function} renderLayout(path, View, params, state)
+* @param {Object} redirects карта '#/old' → '#/new' (строка) или (params) => '#/new' (функция)
+*/
+constructor(routes, store, renderLayout, redirects = {}) {
 this.routes = routes;
 this.store = store;
 this.renderLayout = renderLayout;
+this.redirects = (redirects && typeof redirects === 'object') ? redirects : {};
 this.currentViewObj = null;
 this.currentPath = null;
 window.addEventListener('hashchange', () => this.handleHash());
 }
+
 parseHash(hash) {
 const raw = hash || '#/home';
 const [path, query] = raw.split('?');
@@ -19,6 +27,31 @@ for (const [k, v] of new URLSearchParams(query).entries()) params[k] = v;
 }
 return { path: path || '#/home', params };
 }
+
+/**
+* Редирект удалённого маршрута. location.replace меняет запись истории,
+* а не добавляет новую — «Назад» возвращает на предыдущий экран, без цикла.
+*/
+_tryRedirect(path, params) {
+const rule = this.redirects[path];
+if (!rule) return false;
+try {
+const target = typeof rule === 'function' ? rule(params) : rule;
+if (!target || typeof target !== 'string') {
+console.warn(`[Router] Некорректная цель редиректа для ${path}:`, target);
+return false;
+}
+const hash = target.startsWith('#') ? target : `#${target}`;
+if (hash.split('?')[0] === path) return false; // защита от петли на себя
+console.log(`[Router] redirect ${path} → ${hash}`);
+window.location.replace(hash);
+return true;
+} catch (e) {
+console.error(`[Router] Редирект ${path} упал:`, e);
+return false;
+}
+}
+
 _fallback(path, error) {
 const app = document.getElementById('app');
 if (!app) return;
@@ -39,8 +72,14 @@ app.innerHTML = `
 </section>
 </main>`;
 }
+
 handleHash() {
 const { path, params } = this.parseHash(window.location.hash);
+// URL управляет интерфейсом: сначала редиректы удалённых маршрутов.
+if (this._tryRedirect(path, params)) return;
+if (!this.routes[path]) {
+console.warn(`[Router] Неизвестный маршрут ${path} — fallback на #/home`);
+}
 const View = this.routes[path] || this.routes['#/home'];
 console.log(`[Router] → ${path}`, params);
 if (this.currentPath === path && this.currentViewObj && typeof this.currentViewObj.onParamsChange === 'function') {
@@ -70,6 +109,7 @@ catch (e) { console.error('[Router] mount:', e); }
 }, 0);
 }
 }
+
 init() {
 if (!window.location.hash) window.location.hash = '#/home';
 else this.handleHash();

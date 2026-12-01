@@ -1,217 +1,384 @@
-/* ФАЙЛ: js/views/homeView.js — v5 (стили вынесены в css/views/home.css; карточка пака + рефреш OBS) */
+/* ФАЙЛ: js/views/homeView.js — v7 (пульт без декоративной шапки: скрытый h1 + аварийная полоса только при проблеме) */
 import { store, PACK_DEFAULTS } from '../store.js';
 import { icons } from '../utils/icons.js';
-function escapeHtml(str) {
-return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+const LOG_FILTERS = [
+{ id: 'all', label: 'Все' },
+{ id: 'info', label: 'Инфо' },
+{ id: 'success', label: 'Успех' },
+{ id: 'warn', label: 'Внимание' },
+{ id: 'error', label: 'Ошибки' }
+];
+const ARM_MS = 3000;
+
+function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function ic(n) { return typeof icons[n] === 'function' ? icons[n]() : ''; }
+function cleanVer(v) { return v ? String(v).replace(/^(?:pack-)?v+/i, '') : ''; }
+function packOf(state) { return { ...PACK_DEFAULTS, ...(state.packInfo || {}) }; }
+function pct(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
+function fmtTime(ts) { try { return new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); } catch (e) { return ''; } }
+function api() { return window.obsAPI || null; }
+function has(n) { const a = api(); return Boolean(a && typeof a[n] === 'function'); }
+
+/** Сводка здоровья системы. В норме молчим — тайлы ниже уже всё показывают. */
+function healthOf(state) {
+if (!state.serverOnline) return { tone: 'bad', text: 'Сервер оффлайн — команды не доставляются' };
+if (state.obsStatus !== 'connected') return { tone: 'warn', text: 'OBS не подключён — сцены не управляются' };
+return { tone: 'ok', text: 'Система готова' };
 }
-function cleanVer(v) {
-return v ? String(v).replace(/^(?:pack-)?v+/i, '') : '';
+function alertModel(state) {
+const h = healthOf(state);
+return { tone: h.tone, text: h.text, hidden: h.tone === 'ok' };
 }
-function packOf(state) {
-const p = (state && state.packInfo) || null;
-return { ...PACK_DEFAULTS, ...(p || {}) };
+function alertClass(m) {
+return `hv-alert is-${m.tone}${m.hidden ? ' is-hidden' : ''}`;
 }
-function renderUpdateCardHtml(updRaw, isEnvOK) {
-const upd = updRaw || {};
-const current = cleanVer(upd.currentVersion) || '1.0.0';
-const latest = cleanVer(upd.latestVersion) || current;
+function statusSig(s) {
+const p = packOf(s);
+return [s.obsStatus, s.serverOnline, s.config.twitchChannel, p.installedVersion, cleanVer(s.updateInfo.currentVersion)].join('|');
+}
+function updatesSig(s) {
+const u = s.updateInfo || {}; const p = packOf(s);
+return JSON.stringify([
+u.hasUpdate, u.isChecking, u.isUpdating, u.progressPercent, u.statusText, u.currentVersion, u.latestVersion, u.releaseNotes,
+p.hasUpdate, p.isChecking, p.isApplying, p.progressPercent, p.statusText, p.installedVersion, p.latestVersion, p.releaseNotes, p.canRollback, p.previousVersion, p.supported,
+s.isElectronEnv, HomeView._rollbackArmed
+]);
+}
+function scenesSig(s) {
+const p = packOf(s);
+return [s.isProcessing, s.isElectronEnv, s.serverOnline, p.isRefreshing, JSON.stringify(p.lastRefresh)].join('|');
+}
+
+function renderAlert(state) {
+const m = alertModel(state);
 return `
-<section class="card mb-md update-center-card ${upd.hasUpdate ? 'has-update' : ''}">
-<div class="d-flex justify-between align-center flex-wrap gap-md">
-<div class="d-flex align-center gap-md">
-<div class="update-icon-wrapper">${upd.hasUpdate ? icons.box() : icons.sync()}</div>
-<div>
-<h3 class="text-lg text-bold mb-xs d-flex align-center gap-sm flex-wrap">
-Ядро лаунчера: v${escapeHtml(current)}
-${upd.hasUpdate ? `<span class="badge badge-update">Доступна v${escapeHtml(latest)}</span>` : `<span class="badge badge-success">Актуально</span>`}
-</h3>
-<p class="text-secondary text-sm">
-${upd.isChecking ? 'Поиск новых версий на GitHub...' : (upd.hasUpdate ? 'Полное обновление лаунчера (может потребоваться перезапуск).' : 'У вас установлена самая последняя версия ядра.')}
-</p>
-</div>
-</div>
-<div>
-${upd.hasUpdate
-? `<button id="btn-apply-update" class="btn btn-accent" ${upd.isUpdating || !isEnvOK ? 'disabled' : ''}>${upd.isUpdating ? 'Установка...' : '⚡ Обновить лаунчер'}</button>`
-: `<button id="btn-check-update" class="btn btn-secondary" ${upd.isChecking || !isEnvOK ? 'disabled' : ''}>
-<span class="${upd.isChecking ? 'spin-anim' : ''} d-flex align-center gap-sm">${icons.sync()} ${upd.isChecking ? 'Проверка...' : 'Проверить'}</span>
-</button>`}
-</div>
-</div>
-${upd.hasUpdate ? `
-<div class="mt-md pt-md" style="border-top: 1px solid var(--border-subtle);">
-<p class="text-secondary text-sm mb-sm"><strong style="color: var(--text-primary);">Что нового:</strong> ${escapeHtml(upd.releaseNotes || 'Улучшения виджетов')}</p>
-${upd.isUpdating ? `
-<div class="update-progress-bar"><div class="update-progress-fill" style="width: ${Number(upd.progressPercent) || 0}%;"></div></div>
-<div class="text-muted text-sm mt-xs">${escapeHtml(upd.statusText)}</div>` : ''}
-</div>` : ''}
-</section>`;
+<div class="${alertClass(m)}" id="hv-alert" role="status" aria-live="polite">
+<span class="hv-alert-ic">${ic('alertTriangle')}</span>
+<span class="hv-alert-text">${esc(m.text)}</span>
+</div>`;
 }
-function renderPackCardHtml(packRaw, serverOnline, isEnvOK) {
-const pack = { ...PACK_DEFAULTS, ...(packRaw || {}) };
-const supported = pack.supported !== false && isEnvOK;
-const installed = pack.installedVersion
-? `v${cleanVer(pack.installedVersion)}`
-: `встроенный v${cleanVer(pack.baselineVersion) || '1.0.0'}`;
-const latest = cleanVer(pack.latestVersion);
-const canRefresh = Boolean(serverOnline) || isEnvOK;
-const last = pack.lastRefresh;
+
+function statusTile(o) {
 return `
-<section class="card mb-md update-center-card ${pack.hasUpdate ? 'has-update' : ''}">
-<div class="d-flex justify-between align-center flex-wrap gap-md">
-<div class="d-flex align-center gap-md">
-<div class="update-icon-wrapper">${pack.hasUpdate ? icons.box() : icons.layers()}</div>
+<div class="hv-tile is-${o.tone}">
+<span class="hv-tile-ic">${ic(o.icon)}</span>
+<span class="hv-tile-body">
+<span class="hv-tile-label">${esc(o.label)}</span>
+<span class="hv-tile-value">${esc(o.value)}</span>
+<span class="hv-tile-sub">${esc(o.sub)}</span>
+</span>
+<span class="hv-tile-dot ${o.pulse ? 'is-pulse' : ''}"></span>
+</div>`;
+}
+function statusTilesHtml(state) {
+const p = packOf(state);
+const obsOn = state.obsStatus === 'connected';
+const srvOn = Boolean(state.serverOnline);
+const channel = String(state.config.twitchChannel || '').trim() || 'Не указан';
+const packVer = p.installedVersion ? `v${cleanVer(p.installedVersion)}` : 'встроенный';
+return `
+${statusTile({ icon: 'obs', label: 'OBS Studio', value: obsOn ? 'Подключен' : 'Оффлайн', sub: 'WebSocket · 4455', tone: obsOn ? 'ok' : 'bad', pulse: obsOn })}
+${statusTile({ icon: 'monitor', label: 'Сервер лаунчера', value: srvOn ? 'Онлайн' : 'Оффлайн', sub: 'HTTP/WS · 42069', tone: srvOn ? 'ok' : 'bad', pulse: srvOn })}
+${statusTile({ icon: 'twitch', label: 'Канал Twitch', value: channel, sub: 'чат · алерты · команды', tone: 'info', pulse: false })}
+${statusTile({ icon: 'layers', label: 'Пак сцен', value: packVer, sub: `ядро v${cleanVer(state.updateInfo.currentVersion) || '1.0.0'}`, tone: 'info', pulse: false })}`;
+}
+function renderStatusStrip(state) {
+return `<div class="hv-tiles hv-anim" id="hv-tiles">${statusTilesHtml(state)}</div>`;
+}
+
+function progressHtml(percent, text) {
+const p = pct(percent);
+return `
+<div class="hv-progress"><div class="hv-progress-fill" style="width:${p}%"></div></div>
+<div class="hv-progress-meta"><span>${esc(text || 'Установка…')}</span><span>${p}%</span></div>`;
+}
+function renderCoreRow(state) {
+const u = state.updateInfo || {};
+const env = Boolean(state.isElectronEnv);
+const cur = cleanVer(u.currentVersion) || '1.0.0';
+const latest = cleanVer(u.latestVersion) || cur;
+const hasUp = Boolean(u.hasUpdate);
+const checking = Boolean(u.isChecking);
+const updating = Boolean(u.isUpdating);
+let sub;
+if (!env) sub = 'Обновления ядра доступны в лаунчере (Electron).';
+else if (updating) sub = u.statusText || 'Установка обновления…';
+else if (checking) sub = 'Ищем новые версии на GitHub…';
+else if (hasUp) sub = 'Полное обновление лаунчера. Может потребоваться перезапуск.';
+else sub = 'Установлена актуальная версия ядра.';
+let badge;
+if (updating) badge = '<span class="hv-badge is-busy"><span class="hv-badge-dot"></span>Установка</span>';
+else if (hasUp) badge = '<span class="hv-badge is-new"><span class="hv-badge-dot"></span>Доступно</span>';
+else if (checking) badge = '<span class="hv-badge is-check"><span class="hv-badge-dot"></span>Проверка</span>';
+else badge = '<span class="hv-badge is-ok"><span class="hv-badge-dot"></span>Актуально</span>';
+const action = hasUp ? `
+<button class="hv-btn is-accent" data-hv-act="apply-core" ${updating || !env ? 'disabled' : ''}>
+<span class="hv-btn-ic ${updating ? 'is-spin' : ''}">${ic('download')}</span><span>${updating ? 'Установка…' : 'Обновить'}</span>
+</button>` : '';
+return `
+<div class="hv-upd ${hasUp ? 'is-available' : ''}">
+<span class="hv-upd-ic">${ic('box')}</span>
+<div class="hv-upd-main">
+<div class="hv-upd-head">
+<span class="hv-upd-name">Ядро лаунчера</span>
+<span class="hv-ver-chip">v${esc(cur)}</span>
+${hasUp ? `<span class="hv-ver-arrow">→</span><span class="hv-ver-chip is-new">v${esc(latest)}</span>` : ''}
+</div>
+<div class="hv-upd-sub">${esc(sub)}</div>
+${hasUp && u.releaseNotes ? `<div class="hv-notes"><span class="hv-notes-label">Что нового</span><p>${esc(u.releaseNotes)}</p></div>` : ''}
+${updating ? progressHtml(u.progressPercent, u.statusText) : ''}
+</div>
+<div class="hv-upd-side">${badge}${action}</div>
+</div>`;
+}
+function renderPackRow(state) {
+const p = packOf(state);
+const env = Boolean(state.isElectronEnv);
+const supported = p.supported !== false && env;
+const cur = p.installedVersion ? `v${cleanVer(p.installedVersion)}` : `встроенный v${cleanVer(p.baselineVersion) || '1.0.0'}`;
+const latest = cleanVer(p.latestVersion);
+const hasUp = Boolean(p.hasUpdate);
+const checking = Boolean(p.isChecking);
+const applying = Boolean(p.isApplying);
+let sub;
+if (!supported) sub = 'Обновление сцен доступно в лаунчере (Electron).';
+else if (applying) sub = p.statusText || 'Установка пака сцен…';
+else if (checking) sub = 'Ищем пак-релизы (pack-vX.Y.Z) на GitHub…';
+else if (hasUp) sub = 'Обновление сцен на живом стриме — без перезапуска лаунчера и OBS.';
+else sub = 'Сцены и виджеты обновляются отдельно от ядра лаунчера.';
+let badge;
+if (applying) badge = '<span class="hv-badge is-busy"><span class="hv-badge-dot"></span>Установка</span>';
+else if (hasUp) badge = '<span class="hv-badge is-new"><span class="hv-badge-dot"></span>Доступно</span>';
+else if (checking) badge = '<span class="hv-badge is-check"><span class="hv-badge-dot"></span>Проверка</span>';
+else badge = '<span class="hv-badge is-ok"><span class="hv-badge-dot"></span>Актуально</span>';
+const action = hasUp ? `
+<button class="hv-btn is-accent" data-hv-act="apply-pack" ${applying || !supported ? 'disabled' : ''}>
+<span class="hv-btn-ic ${applying ? 'is-spin' : ''}">${ic('download')}</span><span>${applying ? 'Установка…' : 'Обновить'}</span>
+</button>` : '';
+const rollback = p.canRollback ? `
+<button class="hv-icon-btn ${HomeView._rollbackArmed ? 'is-armed' : ''}" data-hv-act="rollback" title="${HomeView._rollbackArmed ? 'Подтвердите откат' : `Откатить к v${cleanVer(p.previousVersion)}`}" ${applying || !supported ? 'disabled' : ''}>${HomeView._rollbackArmed ? ic('check') : ic('history')}</button>` : '';
+return `
+<div class="hv-upd ${hasUp ? 'is-available' : ''}">
+<span class="hv-upd-ic">${ic('layers')}</span>
+<div class="hv-upd-main">
+<div class="hv-upd-head">
+<span class="hv-upd-name">Пак сцен</span>
+<span class="hv-ver-chip">${esc(cur)}</span>
+${hasUp && latest ? `<span class="hv-ver-arrow">→</span><span class="hv-ver-chip is-new">v${esc(latest)}</span>` : ''}
+</div>
+<div class="hv-upd-sub">${esc(sub)}</div>
+${hasUp && p.releaseNotes ? `<div class="hv-notes"><span class="hv-notes-label">Что нового</span><p>${esc(p.releaseNotes)}</p></div>` : ''}
+${applying ? progressHtml(p.progressPercent, p.statusText) : ''}
+</div>
+<div class="hv-upd-side">${badge}${action}${rollback}</div>
+</div>`;
+}
+function updatesInnerHtml(state) {
+const u = state.updateInfo || {}; const p = packOf(state);
+const env = Boolean(state.isElectronEnv);
+const checking = Boolean(u.isChecking) || Boolean(p.isChecking);
+const busy = checking || Boolean(u.isUpdating) || Boolean(p.isApplying);
+return `
+<header class="hv-card-head">
 <div>
-<h3 class="text-lg text-bold mb-xs d-flex align-center gap-sm flex-wrap">
-Пак сцен: ${escapeHtml(installed)}
-${pack.hasUpdate ? `<span class="badge badge-update">Доступен v${escapeHtml(latest)}</span>` : `<span class="badge badge-success">Актуально</span>`}
-</h3>
-<p class="text-secondary text-sm">
-${!supported ? 'Обновление сцен доступно в лаунчере (Electron).'
-: pack.isChecking ? 'Поиск пак-релизов (pack-vX.Y.Z) на GitHub...'
-: pack.hasUpdate ? 'Обновление сцен на живом стриме — без перезапуска лаунчера и OBS.'
-: 'Сцены и виджеты обновляются отдельно от ядра лаунчера.'}
-</p>
+<h3 class="hv-card-title">${ic('sync')} Обновления</h3>
+<span class="hv-card-sub">Ядро и пак сцен — одна проверка, два независимых канала</span>
 </div>
+<button class="hv-btn is-ghost" data-hv-act="check-all" ${busy || !env ? 'disabled' : ''}>
+<span class="hv-btn-ic ${checking ? 'is-spin' : ''}">${ic('sync')}</span><span>${checking ? 'Проверка…' : 'Проверить обновления'}</span>
+</button>
+</header>
+${renderCoreRow(state)}
+${renderPackRow(state)}`;
+}
+function renderUpdatesCard(state) {
+return `<section class="hv-card hv-anim" id="hv-updates" style="animation-delay:.05s">${updatesInnerHtml(state)}</section>`;
+}
+function scenesInnerHtml(state) {
+const p = packOf(state);
+const env = Boolean(state.isElectronEnv);
+const processing = Boolean(state.isProcessing);
+const refreshing = Boolean(p.isRefreshing);
+const canRefresh = Boolean(state.serverOnline) || env;
+const last = p.lastRefresh;
+return `
+<header class="hv-card-head">
+<div>
+<h3 class="hv-card-title">${ic('obs')} Сцены OBS</h3>
+<span class="hv-card-sub">Раскладка пака и горячая перезагрузка источников</span>
 </div>
-<div class="d-flex gap-sm flex-wrap">
-${pack.hasUpdate ? `
-<button id="btn-pack-apply" class="btn btn-accent" ${pack.isApplying || !supported ? 'disabled' : ''}>${pack.isApplying ? 'Установка...' : '⚡ Обновить сцены'}</button>` : `
-<button id="btn-pack-check" class="btn btn-secondary" ${pack.isChecking || !supported ? 'disabled' : ''}>
-<span class="${pack.isChecking ? 'spin-anim' : ''} d-flex align-center gap-sm">${icons.sync()} ${pack.isChecking ? 'Проверка...' : 'Проверить'}</span>
-</button>`}
-${pack.canRollback ? `
-<button id="btn-pack-rollback" class="btn btn-secondary" ${pack.isApplying || !supported ? 'disabled' : ''} title="Вернуть предыдущую версию пака">↩ Откат${pack.previousVersion ? ` к v${escapeHtml(cleanVer(pack.previousVersion))}` : ''}</button>` : ''}
-</div>
-</div>
-${pack.hasUpdate ? `
-<div class="mt-md pt-md" style="border-top: 1px solid var(--border-subtle);">
-<p class="text-secondary text-sm mb-sm"><strong style="color: var(--text-primary);">Что нового:</strong> ${escapeHtml(pack.releaseNotes || 'Улучшения сцен и виджетов')}</p>
-${pack.isApplying ? `
-<div class="update-progress-bar"><div class="update-progress-fill" style="width: ${Number(pack.progressPercent) || 0}%;"></div></div>
-<div class="text-muted text-sm mt-xs">${escapeHtml(pack.statusText)}</div>` : ''}
-</div>` : ''}
-<div class="scene-refresh-row">
-<div class="pack-note">
-Горячая перезагрузка браузер-источников OBS. Плеер пропускается — музыка не прервётся.
-Команда модератора в чате: <code class="pack-cmd">!refresh</code> · точечно: <code class="pack-cmd">!refresh media chat</code>
-</div>
-<button id="btn-scenes-refresh" class="btn btn-secondary" ${!canRefresh || pack.isRefreshing ? 'disabled' : ''}>
-<span class="${pack.isRefreshing ? 'spin-anim' : ''} d-flex align-center gap-sm">${icons.sync()} ${pack.isRefreshing ? 'Перезагрузка...' : 'Перезагрузить сцены'}</span>
+</header>
+<div class="hv-scenes-grid">
+<div class="hv-scene-tile">
+<div class="hv-scene-top"><span class="hv-scene-ic">${ic('monitor')}</span><h4>Авто-настройка</h4></div>
+<p>Создаёт 4 стрим-сцены, размещает виджеты и применяет раскладку пака. Эфир не переключается.</p>
+<button class="hv-btn is-primary" data-hv-act="setup" ${processing || !env ? 'disabled' : ''}>
+<span class="hv-btn-ic ${processing ? 'is-spin' : ''}">${ic('power')}</span><span>${processing ? 'Настройка…' : 'Запустить'}</span>
 </button>
 </div>
-${last && last.message ? `<div class="pack-last ${last.ok ? 'is-ok' : 'is-warn'}">${escapeHtml(last.message)}</div>` : ''}
-</section>`;
+<div class="hv-scene-tile">
+<div class="hv-scene-top"><span class="hv-scene-ic">${ic('sync')}</span><h4>Горячий рефреш</h4></div>
+<p>Перезагружает источники без перезапуска. Плеер пропускается — музыка не прервётся. Команда: <code>!refresh</code></p>
+<button class="hv-btn is-ghost" data-hv-act="refresh" ${refreshing || !canRefresh ? 'disabled' : ''}>
+<span class="hv-btn-ic ${refreshing ? 'is-spin' : ''}">${ic('sync')}</span><span>${refreshing ? 'Перезагрузка…' : 'Перезагрузить'}</span>
+</button>
+</div>
+</div>
+${last && last.message ? `
+<div class="hv-last ${last.ok ? 'is-ok' : 'is-warn'}">${last.ok ? ic('check') : ic('alertTriangle')}<span>${esc(last.message)}</span><span class="hv-last-time">${fmtTime(last.ts)}</span></div>` : ''}`;
 }
-export const HomeView = {
-_unsubStore: null,
-_renderedLogsCount: 0,
-_setupHandler: null,
-_filterHandler: null,
-_clearHandler: null,
-_lastUpdateStateStr: '',
-_lastPackStateStr: '',
-_refreshWatchdog: null,
-render: (state, params) => {
-HomeView._renderedLogsCount = state.logs.length;
-const logFilter = params?.logFilter || state.logFilter;
-const isBtnDisabled = state.isProcessing || !state.isElectronEnv;
-const btnText = state.isProcessing ? 'Инициализация...' : 'Авто-настройка OBS';
-const obsStatusClass = state.obsStatus === 'connected' ? 'color: var(--color-success);' : 'color: var(--color-danger);';
-const obsStatusText = state.obsStatus === 'connected' ? 'Подключен' : 'Отключен (порт 4455)';
-const obsIcon = state.obsStatus === 'connected' ? icons.obs() : icons.power();
+function renderScenesCard(state) {
+return `<section class="hv-card hv-anim" id="hv-scenes" style="animation-delay:.1s">${scenesInnerHtml(state)}</section>`;
+}
+function logCounts(logs) {
+const c = { all: logs.length, info: 0, success: 0, warn: 0, error: 0 };
+logs.forEach(l => { if (c[l.type] !== undefined) c[l.type]++; });
+return c;
+}
+function logEntryHtml(log, filter) {
+const hidden = filter !== 'all' && log.type !== filter;
 return `
-<header class="view-header">
-<h1 class="view-title">Главная панель</h1>
-<p class="view-subtitle">Мониторинг систем, оверлеев и управление сценами.</p>
+<div class="hv-log ${log.type} ${hidden ? 'is-hidden' : ''}" data-type="${log.type}">
+<span class="hv-log-time">${esc(log.time)}</span>
+<span class="hv-log-msg">${esc(log.message)}</span>
+</div>`;
+}
+function renderLogCard(state, filter) {
+const counts = logCounts(state.logs);
+const pills = LOG_FILTERS.map(f => `
+<a class="hv-pill ${filter === f.id ? 'is-active' : ''}" data-hv-filter="${f.id}" href="#/home${f.id === 'all' ? '' : `?logFilter=${f.id}`}">${f.label}<em>${counts[f.id]}</em></a>`).join('');
+const entries = state.logs.map(l => logEntryHtml(l, filter)).join('');
+return `
+<section class="hv-card hv-anim" style="animation-delay:.15s">
+<header class="hv-card-head">
+<h3 class="hv-card-title">${ic('terminal')} Журнал событий</h3>
+<div class="hv-log-tools">
+<nav class="hv-filter" id="hv-filter" aria-label="Фильтр журнала">${pills}</nav>
+<button class="hv-icon-btn is-danger ${HomeView._clearArmed ? 'is-armed' : ''}" data-hv-act="clear-logs" id="hv-clear" title="${HomeView._clearArmed ? 'Подтвердите очистку' : 'Очистить журнал'}">${HomeView._clearArmed ? ic('check') : ic('trash')}</button>
+</div>
 </header>
-<div id="update-card-slot">${renderUpdateCardHtml(state.updateInfo, state.isElectronEnv)}</div>
-<div id="pack-card-slot">${renderPackCardHtml(packOf(state), state.serverOnline, state.isElectronEnv)}</div>
-<div class="d-flex gap-md mb-md flex-wrap">
-<div class="card flex-1" style="margin-bottom: 0;">
-<div class="text-muted text-sm mb-xs text-bold">СТАТУС OBS STUDIO</div>
-<div class="text-lg text-bold d-flex align-center gap-sm" style="${obsStatusClass}">${obsIcon} ${obsStatusText}</div>
-</div>
-<div class="card flex-1" style="margin-bottom: 0;">
-<div class="text-muted text-sm mb-xs text-bold">КАНАЛ TWITCH</div>
-<div class="text-lg text-bold d-flex align-center gap-sm" style="color: var(--text-primary);">${icons.twitch()} ${escapeHtml(state.config.twitchChannel || 'Не указан')}</div>
-</div>
-</div>
-<section class="card d-flex justify-between align-center mb-lg flex-wrap gap-md" style="border-color: var(--accent-glow); box-shadow: 0 4px 30px var(--accent-primary-dim);">
-<div>
-<h3 class="text-lg mb-xs d-flex align-center gap-sm">${icons.obs()} Master Scene Architecture</h3>
-<p class="text-secondary" style="max-width: 500px; line-height: 1.5;">Создает 4 готовые стрим-сцены в OBS, обновляет слои виджетов и принудительно очищает их кэш.</p>
-</div>
-<button id="btn-setup" class="btn btn-primary" style="padding: 14px 24px; font-size: 15px;" ${isBtnDisabled ? 'disabled' : ''}>${btnText}</button>
-</section>
-<section>
-<div class="d-flex justify-between align-center mb-sm flex-wrap gap-sm">
-<h3 class="text-md text-bold d-flex align-center gap-sm" style="margin: 0;">${icons.search()} Журнал событий</h3>
-<div class="d-flex gap-sm">
-<select id="log-filter" class="form-input" style="width: 140px; padding: 6px 12px;">
-<option value="all" ${logFilter === 'all' ? 'selected' : ''}>Все логи</option>
-<option value="info" ${logFilter === 'info' ? 'selected' : ''}>Инфо</option>
-<option value="success" ${logFilter === 'success' ? 'selected' : ''}>Успех</option>
-<option value="warn" ${logFilter === 'warn' ? 'selected' : ''}>Варнинги</option>
-<option value="error" ${logFilter === 'error' ? 'selected' : ''}>Ошибки</option>
-</select>
-<button id="btn-clear-logs" class="btn btn-danger" style="padding: 6px 12px;">${icons.trash()} Очистить</button>
-</div>
-</div>
-<div class="terminal" id="terminal-box">
-${state.logs.length === 0 ? '<span class="log-time" id="log-placeholder">Система готова. Ожидание действий...</span>' : ''}
-${state.logs.map(log => `
-<div class="log-entry ${logFilter !== 'all' && log.type !== logFilter ? 'hidden' : ''}" data-type="${log.type}">
-<span class="log-time">[${log.time}]</span>
-<span class="log-msg-${log.type}">${escapeHtml(log.message)}</span>
-</div>`).join('')}
+<div class="hv-terminal" id="hv-terminal">
+${state.logs.length === 0 ? `<div class="hv-log-empty" id="hv-log-empty">${ic('terminal')}<span>Система готова. Ожидание действий…</span></div>` : ''}
+${entries}
 </div>
 </section>`;
+}
+
+export const HomeView = {
+_unsub: null,
+_click: null,
+_renderedLogs: 0,
+_watchdog: null,
+_rollbackArmed: false,
+_rollbackTimer: null,
+_clearArmed: false,
+_clearTimer: null,
+_sigStatus: '',
+_sigUpdates: '',
+_sigScenes: '',
+_lastFilter: 'all',
+
+render: (state, params) => {
+const raw = params?.logFilter || state.logFilter || 'all';
+const filter = LOG_FILTERS.some(f => f.id === raw) ? raw : 'all';
+HomeView._lastFilter = filter;
+HomeView._renderedLogs = state.logs.length;
+HomeView._sigStatus = statusSig(state);
+HomeView._sigUpdates = updatesSig(state);
+HomeView._sigScenes = scenesSig(state);
+return `
+<div class="hv-root" id="hv-root">
+<h1 class="sr-only">Центр управления</h1>
+${renderAlert(state)}
+${renderStatusStrip(state)}
+${renderUpdatesCard(state)}
+${renderScenesCard(state)}
+${renderLogCard(state, filter)}
+</div>`;
 },
+
 onParamsChange: (params, state) => {
-if (params.logFilter && state.logFilter !== params.logFilter) {
-store.setState({ logFilter: params.logFilter });
-const terminalBox = document.getElementById('terminal-box');
-if (terminalBox) {
-terminalBox.querySelectorAll('.log-entry').forEach(entry => {
-if (params.logFilter === 'all' || entry.getAttribute('data-type') === params.logFilter) entry.classList.remove('hidden');
-else entry.classList.add('hidden');
-});
-terminalBox.scrollTop = terminalBox.scrollHeight;
-}
+const raw = params?.logFilter || 'all';
+const filter = LOG_FILTERS.some(f => f.id === raw) ? raw : 'all';
+HomeView._applyFilter(filter);
+return true;
+},
+
+_applyFilter: (filter) => {
+HomeView._lastFilter = filter;
+if (store.getState().logFilter !== filter) store.setState({ logFilter: filter });
+const nav = document.getElementById('hv-filter');
+if (nav) nav.querySelectorAll('.hv-pill').forEach(p => p.classList.toggle('is-active', p.getAttribute('data-hv-filter') === filter));
+const term = document.getElementById('hv-terminal');
+if (term) {
+term.querySelectorAll('.hv-log').forEach(el => el.classList.toggle('is-hidden', filter !== 'all' && el.getAttribute('data-type') !== filter));
+term.scrollTop = term.scrollHeight;
 }
 },
-_bindUpdateCardEvents: (state) => {
-const btnCheckUpdate = document.getElementById('btn-check-update');
-const btnApplyUpdate = document.getElementById('btn-apply-update');
-const api = window.obsAPI;
-if (btnCheckUpdate) {
-btnCheckUpdate.onclick = async () => {
-if (!state.isElectronEnv || !api || typeof api.checkForUpdates !== 'function') return;
+
+_syncAlert: (state) => {
+const el = document.getElementById('hv-alert');
+if (!el) return;
+const m = alertModel(state);
+const cls = alertClass(m);
+if (el.className !== cls) el.className = cls;
+const txt = el.querySelector('.hv-alert-text');
+if (txt && txt.textContent !== m.text) txt.textContent = m.text;
+},
+
+_disarmRollback: () => {
+HomeView._rollbackArmed = false;
+if (HomeView._rollbackTimer) { clearTimeout(HomeView._rollbackTimer); HomeView._rollbackTimer = null; }
+},
+_disarmClear: () => {
+HomeView._clearArmed = false;
+if (HomeView._clearTimer) { clearTimeout(HomeView._clearTimer); HomeView._clearTimer = null; }
+const btn = document.getElementById('hv-clear');
+if (btn) { btn.classList.remove('is-armed'); btn.innerHTML = ic('trash'); btn.title = 'Очистить журнал'; }
+},
+
+_checkAll: async () => {
+const a = api();
+if (!a) return;
 store.setUpdateInfo({ isChecking: true });
-store.addLog('Поиск новых версий ядра на GitHub...', 'info');
-try {
-const info = await api.checkForUpdates();
+store.setPackInfo({ isChecking: true });
+store.addLog('Проверяю обновления ядра и пака сцен…', 'info');
+const jobs = [];
+if (typeof a.checkForUpdates === 'function') {
+jobs.push(a.checkForUpdates().then(info => {
 store.setUpdateInfo({ ...info, isChecking: false });
-store.addLog(info && info.hasUpdate ? `Найдено обновление ядра: v${cleanVer(info.latestVersion)}!` : 'Установлена самая актуальная версия ядра.', 'success');
-} catch (e) {
+if (info && info.hasUpdate) store.addLog(`Доступна новая версия ядра: v${cleanVer(info.latestVersion)}!`, 'success');
+}).catch(err => {
 store.setUpdateInfo({ isChecking: false });
-store.addLog(`Ошибка проверки обновлений: ${e.message}`, 'error');
-}
-};
-}
-if (btnApplyUpdate) {
-btnApplyUpdate.onclick = async () => {
-const upd = store.getState().updateInfo;
-if (!upd.downloadUrl || !api || typeof api.startUpdate !== 'function') return;
-store.setUpdateInfo({ isUpdating: true, progressPercent: 10, statusText: 'Старт загрузки...' });
-store.addLog(`Запуск обновления ядра до v${cleanVer(upd.latestVersion)}...`, 'info');
+store.addLog(`Ошибка проверки ядра: ${err.message}`, 'error');
+}));
+} else { store.setUpdateInfo({ isChecking: false }); }
+if (typeof a.checkPackUpdate === 'function') {
+jobs.push(a.checkPackUpdate().then(info => {
+store.setPackInfo({ ...info, isChecking: false, supported: true });
+if (info && info.hasUpdate) store.addLog(`Доступен пак сцен v${cleanVer(info.latestVersion)}!`, 'success');
+else if (info && info.error) store.addLog(`Проверка пака: ${info.error}`, 'warn');
+}).catch(err => {
+store.setPackInfo({ isChecking: false, supported: false });
+store.addLog(`Ошибка проверки пака: ${err.message}`, 'error');
+}));
+} else { store.setPackInfo({ isChecking: false, supported: false }); }
+await Promise.allSettled(jobs);
+},
+
+_applyCore: async () => {
+const a = api();
+const u = store.getState().updateInfo;
+if (!a || typeof a.startUpdate !== 'function' || !u.downloadUrl) return;
+store.setUpdateInfo({ isUpdating: true, progressPercent: 5, statusText: 'Старт загрузки…' });
+store.addLog(`Запуск обновления ядра до v${cleanVer(u.latestVersion)}…`, 'info');
 try {
-const result = await api.startUpdate(upd.downloadUrl);
+const result = await a.startUpdate(u.downloadUrl);
 if (result && result.success) {
-store.addLog('Пакет лаунчера успешно обновлён!', 'success');
-store.setUpdateInfo({ hasUpdate: false, isUpdating: false, currentVersion: cleanVer(upd.latestVersion) });
-if (typeof api.setup === 'function') await api.setup(store.getState().config.obsPath);
+store.addLog('Ядро лаунчера успешно обновлено!', 'success');
+store.setUpdateInfo({ hasUpdate: false, isUpdating: false, currentVersion: cleanVer(u.latestVersion) });
+if (typeof a.setup === 'function') await a.setup(store.getState().config.obsPath);
 } else {
 store.addLog(`Ошибка обновления: ${(result && result.error) || 'неизвестно'}`, 'error');
 store.setUpdateInfo({ isUpdating: false, statusText: 'Сбой' });
@@ -220,43 +387,18 @@ store.setUpdateInfo({ isUpdating: false, statusText: 'Сбой' });
 store.addLog(`Критическая ошибка обновления: ${err.message}`, 'error');
 store.setUpdateInfo({ isUpdating: false });
 }
-};
-}
 },
-_bindPackCardEvents: (state) => {
-const api = window.obsAPI;
-const has = (n) => Boolean(api && typeof api[n] === 'function');
-const btnCheck = document.getElementById('btn-pack-check');
-const btnApply = document.getElementById('btn-pack-apply');
-const btnRollback = document.getElementById('btn-pack-rollback');
-const btnRefresh = document.getElementById('btn-scenes-refresh');
-if (btnCheck) {
-btnCheck.onclick = async () => {
-if (!has('checkPackUpdate')) { store.addLog('Проверка пака сцен недоступна в этой сборке.', 'warn'); return; }
-store.setPackInfo({ isChecking: true });
-store.addLog('Поиск пак-релизов сцен на GitHub...', 'info');
+
+_applyPack: async () => {
+const a = api();
+const p = packOf(store.getState());
+if (!a || typeof a.applyPackUpdate !== 'function' || !p.downloadUrl) return;
+store.setPackInfo({ isApplying: true, progressPercent: 5, statusText: 'Старт загрузки пака…' });
+store.addLog(`Установка пака сцен v${cleanVer(p.latestVersion)}…`, 'info');
 try {
-const info = await api.checkPackUpdate();
-store.setPackInfo({ ...info, isChecking: false });
-if (info && info.hasUpdate) store.addLog(`Найден пак сцен v${cleanVer(info.latestVersion)}!`, 'success');
-else if (info && info.error) store.addLog(`Проверка пака: ${info.error}`, 'warn');
-else store.addLog((info && info.message) || 'Пак сцен актуален.', 'success');
-} catch (e) {
-store.setPackInfo({ isChecking: false, supported: false });
-store.addLog(`Ошибка проверки пака: ${e.message}`, 'error');
-}
-};
-}
-if (btnApply) {
-btnApply.onclick = async () => {
-const pack = packOf(store.getState());
-if (!pack.downloadUrl || !has('applyPackUpdate')) return;
-store.setPackInfo({ isApplying: true, progressPercent: 5, statusText: 'Старт загрузки пака...' });
-store.addLog(`Установка пака сцен v${cleanVer(pack.latestVersion)}...`, 'info');
-try {
-const result = await api.applyPackUpdate({ downloadUrl: pack.downloadUrl, tag: pack.tag, version: pack.latestVersion });
+const result = await a.applyPackUpdate({ downloadUrl: p.downloadUrl, tag: p.tag, version: p.latestVersion });
 if (result && result.success) {
-store.addLog(`Пак сцен v${result.version} активирован. Авто-перезагрузка сцен...`, 'success');
+store.addLog(`Пак сцен v${result.version} активирован. Авто-перезагрузка сцен…`, 'success');
 store.setPackInfo({ hasUpdate: false, isApplying: false, installedVersion: result.version });
 } else {
 store.addLog(`Ошибка пака сцен: ${(result && result.error) || 'неизвестно'}`, 'error');
@@ -266,26 +408,49 @@ store.setPackInfo({ isApplying: false, statusText: 'Сбой' });
 store.addLog(`Критическая ошибка пака: ${err.message}`, 'error');
 store.setPackInfo({ isApplying: false });
 }
-};
+},
+
+_rollback: async () => {
+const a = api();
+if (!a || typeof a.rollbackPack !== 'function') return;
+if (!HomeView._rollbackArmed) {
+HomeView._rollbackArmed = true;
+store.addLog('Откат пака сцен — подтвердите повторным нажатием.', 'warn');
+if (HomeView._rollbackTimer) clearTimeout(HomeView._rollbackTimer);
+HomeView._rollbackTimer = setTimeout(() => { HomeView._disarmRollback(); store.notify(); }, ARM_MS);
+store.notify();
+return;
 }
-if (btnRollback) {
-btnRollback.onclick = async () => {
-if (!has('rollbackPack')) return;
-store.addLog('Откат пака сцен к предыдущей версии...', 'info');
+HomeView._disarmRollback();
+store.addLog('Откат пака сцен к предыдущей версии…', 'info');
 try {
-const result = await api.rollbackPack();
+const result = await a.rollbackPack();
 if (!result || !result.success) store.addLog(`Откат: ${(result && result.error) || 'не выполнен'}`, 'warn');
 } catch (e) { store.addLog(`Ошибка отката: ${e.message}`, 'error'); }
-};
+},
+
+_setup: async () => {
+const a = api();
+if (!a || typeof a.setup !== 'function') return;
+store.setState({ isProcessing: true });
+store.addLog('Инициализация сцен в OBS…', 'info');
+try {
+const response = await a.setup(store.getState().config.obsPath);
+if (response && response.status === 'error') store.addLog(`Ошибка OBS: ${response.message}`, 'error');
+} catch (error) {
+store.addLog(`Сбой: ${error.message}`, 'error');
+} finally {
+store.setState({ isProcessing: false });
 }
-if (btnRefresh) {
-btnRefresh.onclick = async () => {
+},
+
+_refresh: async () => {
 const s = store.getState();
 if (packOf(s).isRefreshing) return;
 store.setPackInfo({ isRefreshing: true });
-if (HomeView._refreshWatchdog) clearTimeout(HomeView._refreshWatchdog);
-HomeView._refreshWatchdog = setTimeout(() => {
-HomeView._refreshWatchdog = null;
+if (HomeView._watchdog) clearTimeout(HomeView._watchdog);
+HomeView._watchdog = setTimeout(() => {
+HomeView._watchdog = null;
 if (packOf(store.getState()).isRefreshing) {
 store.setPackInfo({ isRefreshing: false, lastRefresh: { ok: false, message: 'Таймаут: ответ о перезагрузке не получен', ts: Date.now() } });
 }
@@ -294,7 +459,7 @@ if (s.serverOnline) {
 store.broadcastAction('SCENES_REFRESH', { widgets: 'all', origin: 'launcher' });
 } else if (has('refreshScenes')) {
 try {
-const result = await api.refreshScenes({ widgets: 'all', origin: 'launcher' });
+const result = await api().refreshScenes({ widgets: 'all', origin: 'launcher' });
 store.setPackInfo({ isRefreshing: false, lastRefresh: { ok: Boolean(result && result.ok), message: (result && result.message) || '', ts: Date.now() } });
 } catch (e) {
 store.setPackInfo({ isRefreshing: false, lastRefresh: { ok: false, message: e.message, ts: Date.now() } });
@@ -302,96 +467,103 @@ store.setPackInfo({ isRefreshing: false, lastRefresh: { ok: false, message: e.me
 } else {
 store.setPackInfo({ isRefreshing: false, lastRefresh: { ok: false, message: 'Нет связи с сервером', ts: Date.now() } });
 }
-};
-}
 },
+
+_clearLogs: () => {
+if (!HomeView._clearArmed) {
+HomeView._clearArmed = true;
+const btn = document.getElementById('hv-clear');
+if (btn) { btn.classList.add('is-armed'); btn.innerHTML = ic('check'); btn.title = 'Подтвердите очистку'; }
+if (HomeView._clearTimer) clearTimeout(HomeView._clearTimer);
+HomeView._clearTimer = setTimeout(() => HomeView._disarmClear(), ARM_MS);
+return;
+}
+HomeView._disarmClear();
+store.clearLogs();
+},
+
 mount: (params, state) => {
-const terminalBox = document.getElementById('terminal-box');
-const btnSetup = document.getElementById('btn-setup');
-const logFilter = document.getElementById('log-filter');
-const btnClearLogs = document.getElementById('btn-clear-logs');
-HomeView._bindUpdateCardEvents(state);
-HomeView._bindPackCardEvents(state);
-HomeView._lastUpdateStateStr = JSON.stringify(state.updateInfo || {});
-HomeView._lastPackStateStr = JSON.stringify(packOf(state)) + '|' + state.serverOnline;
-if (terminalBox) terminalBox.scrollTop = terminalBox.scrollHeight;
-HomeView._filterHandler = (e) => {
-const hashBase = window.location.hash.split('?')[0];
-const searchParams = new URLSearchParams(window.location.hash.split('?')[1] || '');
-searchParams.set('logFilter', e.target.value);
-window.location.hash = `${hashBase}?${searchParams.toString()}`;
+const root = document.getElementById('hv-root');
+if (!root) return;
+const term = document.getElementById('hv-terminal');
+if (term) term.scrollTop = term.scrollHeight;
+
+HomeView._click = (e) => {
+const btn = e.target.closest('[data-hv-act]');
+if (!btn || btn.disabled) return;
+e.preventDefault();
+const act = btn.getAttribute('data-hv-act');
+if (act === 'check-all') HomeView._checkAll();
+else if (act === 'apply-core') HomeView._applyCore();
+else if (act === 'apply-pack') HomeView._applyPack();
+else if (act === 'rollback') HomeView._rollback();
+else if (act === 'setup') HomeView._setup();
+else if (act === 'refresh') HomeView._refresh();
+else if (act === 'clear-logs') HomeView._clearLogs();
 };
-if (logFilter) logFilter.addEventListener('change', HomeView._filterHandler);
-HomeView._clearHandler = () => store.clearLogs();
-if (btnClearLogs) btnClearLogs.addEventListener('click', HomeView._clearHandler);
-HomeView._setupHandler = async () => {
-if (!window.obsAPI || typeof window.obsAPI.setup !== 'function') return;
-store.setState({ isProcessing: true });
-store.addLog('Инициализация сцен в OBS...', 'info');
+root.addEventListener('click', HomeView._click);
+
+HomeView._unsub = store.subscribe((s) => {
 try {
-const response = await window.obsAPI.setup(store.getState().config.obsPath);
-if (response && response.status === 'error') store.addLog(`Ошибка OBS: ${response.message}`, 'error');
-} catch (error) {
-store.addLog(`Сбой: ${error.message}`, 'error');
-} finally {
-store.setState({ isProcessing: false });
+const sigS = statusSig(s);
+if (sigS !== HomeView._sigStatus) {
+HomeView._sigStatus = sigS;
+const tiles = document.getElementById('hv-tiles');
+if (tiles) tiles.innerHTML = statusTilesHtml(s);
+HomeView._syncAlert(s);
 }
-};
-if (btnSetup && state.isElectronEnv) btnSetup.addEventListener('click', HomeView._setupHandler);
-HomeView._unsubStore = store.subscribe((newState) => {
-const currentUpdateStr = JSON.stringify(newState.updateInfo || {});
-if (currentUpdateStr !== HomeView._lastUpdateStateStr) {
-HomeView._lastUpdateStateStr = currentUpdateStr;
-const slot = document.getElementById('update-card-slot');
-if (slot) {
-slot.innerHTML = renderUpdateCardHtml(newState.updateInfo, newState.isElectronEnv);
-HomeView._bindUpdateCardEvents(newState);
+const sigU = updatesSig(s);
+if (sigU !== HomeView._sigUpdates) {
+HomeView._sigUpdates = sigU;
+const card = document.getElementById('hv-updates');
+if (card) card.innerHTML = updatesInnerHtml(s);
 }
+const sigC = scenesSig(s);
+if (sigC !== HomeView._sigScenes) {
+HomeView._sigScenes = sigC;
+if (!packOf(s).isRefreshing && HomeView._watchdog) { clearTimeout(HomeView._watchdog); HomeView._watchdog = null; }
+const card = document.getElementById('hv-scenes');
+if (card) card.innerHTML = scenesInnerHtml(s);
 }
-const packStr = JSON.stringify(packOf(newState)) + '|' + newState.serverOnline;
-if (packStr !== HomeView._lastPackStateStr) {
-HomeView._lastPackStateStr = packStr;
-if (!packOf(newState).isRefreshing && HomeView._refreshWatchdog) {
-clearTimeout(HomeView._refreshWatchdog);
-HomeView._refreshWatchdog = null;
+const term2 = document.getElementById('hv-terminal');
+if (term2) {
+if (s.logs.length === 0 && HomeView._renderedLogs > 0) {
+term2.innerHTML = `<div class="hv-log-empty" id="hv-log-empty">${ic('terminal')}<span>Журнал очищен…</span></div>`;
+HomeView._renderedLogs = 0;
+} else if (s.logs.length > HomeView._renderedLogs) {
+const empty = document.getElementById('hv-log-empty');
+if (empty) empty.remove();
+const fresh = s.logs.slice(HomeView._renderedLogs);
+fresh.forEach(log => term2.insertAdjacentHTML('beforeend', logEntryHtml(log, HomeView._lastFilter)));
+while (term2.querySelectorAll('.hv-log').length > 100) {
+const first = term2.querySelector('.hv-log');
+if (first) first.remove(); else break;
 }
-const packSlot = document.getElementById('pack-card-slot');
-if (packSlot) {
-packSlot.innerHTML = renderPackCardHtml(packOf(newState), newState.serverOnline, newState.isElectronEnv);
-HomeView._bindPackCardEvents(newState);
+HomeView._renderedLogs = s.logs.length;
+term2.scrollTop = term2.scrollHeight;
 }
-}
-if (terminalBox) {
-if (newState.logs.length === 0 && HomeView._renderedLogsCount > 0) {
-terminalBox.innerHTML = '<span class="log-time" id="log-placeholder">Журнал очищен...</span>';
-HomeView._renderedLogsCount = 0;
-} else if (newState.logs.length > HomeView._renderedLogsCount) {
-const placeholder = document.getElementById('log-placeholder');
-if (placeholder) placeholder.remove();
-const newLogs = newState.logs.slice(HomeView._renderedLogsCount);
-newLogs.forEach(log => {
-const entry = document.createElement('div');
-entry.className = 'log-entry';
-entry.setAttribute('data-type', log.type);
-if (newState.logFilter !== 'all' && log.type !== newState.logFilter) entry.classList.add('hidden');
-entry.innerHTML = `<span class="log-time">[${log.time}]</span> <span class="log-msg-${log.type}">${escapeHtml(log.message)}</span>`;
-terminalBox.appendChild(entry);
+const counts = logCounts(s.logs);
+const nav = document.getElementById('hv-filter');
+if (nav) nav.querySelectorAll('.hv-pill').forEach(p => {
+const em = p.querySelector('em');
+const id = p.getAttribute('data-hv-filter');
+if (em && counts[id] !== undefined) em.textContent = counts[id];
 });
-while (terminalBox.childElementCount > 100) terminalBox.removeChild(terminalBox.firstElementChild);
-HomeView._renderedLogsCount = newState.logs.length;
-terminalBox.scrollTop = terminalBox.scrollHeight;
 }
+} catch (err) {
+console.warn('[Home] Ошибка синхронизации:', err);
 }
 });
+console.log('[Home] v7 смонтирован (пульт без декоративной шапки)');
 },
+
 unmount: () => {
-if (HomeView._unsubStore) HomeView._unsubStore();
-if (HomeView._refreshWatchdog) { clearTimeout(HomeView._refreshWatchdog); HomeView._refreshWatchdog = null; }
-const btnSetup = document.getElementById('btn-setup');
-const logFilter = document.getElementById('log-filter');
-const btnClearLogs = document.getElementById('btn-clear-logs');
-if (btnSetup && HomeView._setupHandler) btnSetup.removeEventListener('click', HomeView._setupHandler);
-if (logFilter && HomeView._filterHandler) logFilter.removeEventListener('change', HomeView._filterHandler);
-if (btnClearLogs && HomeView._clearHandler) btnClearLogs.removeEventListener('click', HomeView._clearHandler);
+if (HomeView._unsub) { HomeView._unsub(); HomeView._unsub = null; }
+const root = document.getElementById('hv-root');
+if (root && HomeView._click) root.removeEventListener('click', HomeView._click);
+HomeView._click = null;
+if (HomeView._watchdog) { clearTimeout(HomeView._watchdog); HomeView._watchdog = null; }
+HomeView._disarmRollback();
+HomeView._disarmClear();
 }
 };

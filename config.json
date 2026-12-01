@@ -30,11 +30,18 @@
       "accentColor": "#ff007f"
     },
     "particles": {
-      "enabled": false,
+      "enabled": true,
       "count": 30,
       "distance": 80,
       "speed": 0.2,
-      "color": "#ff007f"
+      "size": 100,
+      "glow": 60,
+      "links": 40,
+      "twinkle": 50,
+      "interactive": true,
+      "duo": false,
+      "color": "#ff007f",
+      "color2": "#00e5ff"
     },
     "deaths": {
       "enabled": false,
@@ -52,10 +59,17 @@
     "emotes": {
       "enabled": true,
       "mode": "bubble",
-      "maxEmotes": 20
+      "maxEmotes": 20,
+      "size": 100,
+      "speed": 100,
+      "glow": 60,
+      "blur": 40,
+      "sway": 60
     },
     "shoutout": {
-      "duration": 8
+      "duration": 8,
+      "soundEnabled": true,
+      "volume": 50
     },
     "goal": {
       "isActive": true,
@@ -112,11 +126,11 @@
     },
     "player": {
       "accentColor": "#ff4d85",
-      "volume": 30,
+      "volume": 100,
       "playlistEnabled": true,
       "playlistUrls": "https://youtu.be/I9Bjf_VmQxo?si=0ry7L1jbyp1m5S61\nhttps://youtu.be/kErWhzq5gTc?si=_fZ0ZuAMo6FMXO8L\nhttps://youtu.be/PACCO-0XnDU?si=Z5uH-Q5K5qC4ndfx\nhttps://youtu.be/T24rF_x0TmQ?si=CBm8MBs9tWZKnnDY\nhttps://youtu.be/hQC_eLX1n6g?si=FE5ZwnLWWAGiNbaP\nhttps://youtu.be/XlAul6spLkA?si=KcpGDjI_OAfbNeU_\nhttps://youtu.be/u61fUWCKAG4?si=Tx4tOlFXobQGlRPw\nhttps://youtu.be/S2ujotDMluo?si=iiKjA3qc9I8j5O-l\nhttps://youtu.be/GTm_-Ceb7KA?si=3wbO_2SQAmHbJgBg\nhttps://youtu.be/6D_TvwBCXx0?si=FisbszAteTv-HMQ4\nhttps://youtu.be/g3G1-z-W1vo?si=XM3Y7pgrm0VnArfU\nhttps://youtu.be/OJXi5BvR_DU?si=W6klHWV8c6PVup8L\nhttps://youtu.be/mNG9g1yUs0Y?si=FJo6XxI_eKB2zE50\nhttps://youtu.be/zzhBsV6FzQo?si=ThuZnY5cOBBFr6cL\nhttps://youtu.be/JUXM2jCxTqY?si=2-MHXtJ12Ylbipns\nhttps://youtu.be/EheOV-WBntw?si=iy09Cu4onsFqA8cG\nhttps://youtu.be/APIXKzYgImM?si=PO8IWHBBmn6SPADQ\nhttps://youtu.be/IUuhdIFllok?si=SU25AV3FpTgx4m1m\nhttps://youtu.be/knlw6kFP_RU?si=h6SS2T8h9t5j7r8z\nhttps://youtu.be/Qp3b-RXtz4w?si=yF8JV1O4zAgVhGjm\nhttps://youtu.be/6Ro7NubzE9A?si=pB7Ruo49_VN3ZfgI\nhttps://youtu.be/ulHcNwK1q_U?si=qJBmDjpGapQ6y7k2\nhttps://youtu.be/BFfRR171G7w?si=mCDXUbI_ject4_22\nhttps://youtu.be/9Zj0JOHJR-s?si=t3JXLfC9p9m1mg1w\nhttps://youtu.be/dnNSvR2wNSo?si=REpEeKa-WS7eDmW2\nhttps://youtu.be/_8JdKz76ZHk?si=Rp0lGjNuA211TimY\nhttps://youtu.be/1Wkkjboe48c?si=eBF5XWoKPC9Kb1bP\nhttps://youtu.be/EP_htfxJXfo?si=vMD0XBiA39gpi0Xm\nhttps://youtu.be/R4ci67fvLDM?si=kuL0tSsN0ZygYQZP",
       "playlistShuffle": true,
-      "bgVolume": 30,
+      "bgVolume": 100,
       "videoUrl": "",
       "enabled": true
     },
@@ -156,7 +170,7 @@
     },
     "media": {
       "isActive": false,
-      "libId": "cs2",
+      "libId": "atomic",
       "ytLink": "",
       "autoColor": true,
       "accentColor": "#ff4d85",
@@ -173,6 +187,14 @@
       "enabled": true,
       "volume": 100,
       "maxLength": 150,
+      "pitch": 1,
+      "rate": 1.1,
+      "engine": "auto",
+      "voice": "Maxim",
+      "queueMax": 8,
+      "accentColor": "#ff4477",
+      "showVisual": true,
+      "filterLinks": true,
       "customVoices": "{\"bagercaa\":{\"pitch\":0.2,\"rate\":0.8}}"
     },
     "startscreen": {
@@ -180,12 +202,23 @@
       "text2": "Здравствуйте,",
       "text3": "Добрый вечер",
       "timerMinutes": 5,
+      "statusText": "ОЖИДАНИЕ ТРАНСЛЯЦИИ",
+      "footerText": "Заваривайте чаёк, скоро начинаем",
+      "doneText": "ПОГНАЛИ!",
+      "chatTitle": "Чат трансляции",
+      "chatHint": "Здесь появится чат трансляции",
+      "showChatPanel": true,
       "accentPink": "#ff007f",
       "accentGreen": "#00ff66"
     },
     "endscreen": {
       "title": "Спасибо за просмотр!",
       "subtitle": "Увидимся на следующем стриме 💜",
+      "titleSize": 85,
+      "statusText": "ТРАНСЛЯЦИЯ ЗАВЕРШЕНА",
+      "chatTitle": "Чат трансляции",
+      "chatHint": "Спасибо, что были в чате 💜",
+      "showChatPanel": true,
       "accentPink": "#ff007f",
       "accentGreen": "#00ff66",
       "color1": "#ff6a00",

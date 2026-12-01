@@ -1,25 +1,33 @@
-/* ФАЙЛ: js/app.js — v3 (error boundary вместо чёрного экрана + безопасный bootstrap пака) */
-import { store } from './store.js';
+/* ФАЙЛ: js/app.js — v5 (Оверлеи 1.0 удалены, редирект #/widgets, живой сайдбар, favicon-лиса, window.store для DevTools) */
+import { store, Store } from './store.js';
 import { Router } from './router.js';
-import { Sidebar } from './components/sidebar.js';
+import { Sidebar, syncSidebar } from './components/sidebar.js';
+import { icons } from './utils/icons.js';
 import { HomeView } from './views/homeView.js';
-import { WidgetsView } from './views/widgetsView.js';
 import { WidgetsV2View } from './views/widgetsV2View.js';
 import { RemoteView } from './views/remoteView.js';
 import { SettingsView } from './views/settingsView.js';
 import { GuideView } from './views/guideView.js';
+
 const appContainer = document.getElementById('app');
+
 const routes = {
 '#/home': HomeView,
-'#/widgets': WidgetsView,
 '#/widgets-v2': WidgetsV2View,
 '#/remote': RemoteView,
 '#/settings': SettingsView,
 '#/guide': GuideView
 };
+
+/** Удалённые маршруты → актуальные. Старые закладки не ломаются. */
+const redirects = {
+'#/widgets': '#/widgets-v2'
+};
+
 function escapeHtml(str) {
 return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
+
 /** Никогда не оставляем пустой #app: любая ошибка экрана превращается в читаемую карточку. */
 function renderAppLayout(path, ViewObj, params, state) {
 let viewHtml = '';
@@ -47,6 +55,7 @@ appContainer.innerHTML = `
 ${Sidebar(path)}
 <main class="main-wrapper" id="main-wrapper">${viewHtml}</main>`;
 }
+
 function monitorOBSConnection() {
 const checkConnection = () => {
 let ws;
@@ -63,8 +72,10 @@ ws.onclose = () => setTimeout(checkConnection, 5000);
 };
 checkConnection();
 }
+
 function api() { return window.obsAPI || null; }
 function has(name) { const a = api(); return Boolean(a && typeof a[name] === 'function'); }
+
 async function checkBackgroundUpdates() {
 if (!store.state.isElectronEnv) return;
 if (has('checkForUpdates')) {
@@ -89,6 +100,7 @@ store.setPackInfo({ supported: false, isChecking: false });
 store.setPackInfo({ supported: false });
 }
 }
+
 function subscribeServerActions() {
 store.onAction((action, payload) => {
 if (action === 'SCENES_REFRESH_RESULT' || action === 'SCENES_ENSURE_RESULT') {
@@ -113,7 +125,40 @@ repo: st.repo
 }
 });
 }
+
+/** Favicon — та же кибер-лиса из icon-пака (единый источник, без отдельного asset-файла). */
+function applyFavicon() {
+try {
+const link = document.createElement('link');
+link.rel = 'icon';
+link.type = 'image/svg+xml';
+link.href = 'data:image/svg+xml,' + encodeURIComponent(icons.foxLogo(64));
+document.head.appendChild(link);
+console.log('[App] Favicon установлен (кибер-лиса)');
+} catch (e) {
+console.warn('[App] Favicon не установлен:', e);
+}
+}
+
+/**
+* DEV-мост в консоль DevTools. ES-модули не попадают в window сами,
+* поэтому без этого `store` в консоли не виден (ReferenceError).
+* На функциональность приложения не влияет; для релиза блок можно удалить.
+*/
+function exposeDevTools() {
+try {
+window.store = store;
+window.Store = Store;
+console.log('%c[DEV] window.store доступен: store.setUpdateInfo({…}), store.setPackInfo({…}), store.setState({…})', 'color:#00ff66;font-weight:bold');
+} catch (e) {
+console.warn('[DEV] Не удалось открыть store в window:', e);
+}
+}
+
 async function bootstrap() {
+exposeDevTools();
+console.log('[BOOTSTRAP] SPA старт. Маршруты:', Object.keys(routes).join(', '));
+applyFavicon();
 if (store.state.isElectronEnv) {
 const a = api();
 if (a && typeof a.onLog === 'function') a.onLog((data) => store.addLog(data.message, data.type));
@@ -167,9 +212,13 @@ store.setPackInfo({ supported: false });
 store.setPackInfo({ supported: false });
 }
 subscribeServerActions();
+// Живой сайдбар: одна подписка на всё приложение, syncSidebar сам guard'ит узлы.
+store.subscribe((state) => syncSidebar(state));
+console.log('[BOOTSTRAP] Подписка сайдбара на Store активна');
 monitorOBSConnection();
-const router = new Router(routes, store, renderAppLayout);
+const router = new Router(routes, store, renderAppLayout, redirects);
 router.init();
 setTimeout(checkBackgroundUpdates, 1500);
 }
+
 bootstrap();

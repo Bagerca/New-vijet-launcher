@@ -1,0 +1,234 @@
+/* ФАЙЛ: css/components/sidebar.css — v2 (ширина и тень через токены: контент прижат к сайдбару) */
+.sidebar {
+--sb-line: var(--border-subtle);
+--sb-line-2: var(--border-hover);
+--sb-field: var(--bg-input);
+--sb-surface: var(--bg-surface);
+--sb-ink: var(--text-primary);
+--sb-ink-2: var(--text-secondary);
+--sb-ink-3: var(--text-muted);
+--sb-neon: var(--accent-primary);
+--sb-neon-dim: var(--accent-primary-dim);
+--sb-glow: var(--accent-glow);
+--sb-hot: var(--accent-secondary);
+--sb-hot-dim: var(--accent-secondary-dim);
+--sb-cyan: var(--color-info);
+--sb-ok: var(--color-success);
+--sb-danger: var(--color-danger);
+--sb-shadow: rgba(0, 0, 0, 0.5);
+width: var(--sidebar-width);
+flex-shrink: 0;
+background: var(--bg-sidebar);
+border-right: 1px solid var(--sb-line);
+display: flex;
+flex-direction: column;
+padding: var(--space-md) 12px var(--space-sm);
+z-index: 10;
+box-shadow: 1px 0 8px var(--sb-shadow);
+transition: width 0.3s ease;
+}
+/* ---------- Бренд ---------- */
+.sb-brand {
+display: flex;
+align-items: center;
+gap: 12px;
+padding: 4px 4px var(--space-sm);
+text-decoration: none;
+border-bottom: 1px solid var(--sb-line);
+}
+.sb-logo {
+width: 44px;
+height: 44px;
+flex-shrink: 0;
+display: flex;
+align-items: center;
+justify-content: center;
+border-radius: 13px;
+background: var(--sb-field);
+border: 1px solid var(--sb-line-2);
+box-shadow: 0 0 18px var(--brand-pink-dim);
+transition: box-shadow 0.3s ease, border-color 0.3s ease, transform 0.3s ease;
+}
+.sb-brand:hover .sb-logo {
+border-color: var(--brand-pink);
+box-shadow: 0 0 26px var(--brand-pink-dim);
+transform: translateY(-1px);
+}
+.sb-brand-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sb-title {
+font-size: 18px;
+font-weight: 900;
+letter-spacing: -0.4px;
+color: var(--sb-ink);
+line-height: 1;
+white-space: nowrap;
+}
+.sb-title em {
+font-style: normal;
+margin-left: 5px;
+background: linear-gradient(90deg, var(--sb-neon), var(--sb-cyan));
+-webkit-background-clip: text;
+background-clip: text;
+-webkit-text-fill-color: transparent;
+color: transparent;
+}
+.sb-version {
+font-family: var(--font-mono);
+font-size: 10px;
+font-weight: 700;
+letter-spacing: 0.8px;
+color: var(--sb-ink-3);
+}
+/* Глаза кибер-лисы (SVG из icons.foxLogo) */
+.fx-eye { transform-origin: center; animation: fxEyePulse 3s infinite alternate; }
+@keyframes fxEyePulse {
+0% { filter: drop-shadow(0 0 2px var(--brand-green)); opacity: 0.8; }
+100% { filter: drop-shadow(0 0 8px var(--brand-green)) drop-shadow(0 0 15px var(--brand-green)); opacity: 1; }
+}
+/* ---------- Навигация ---------- */
+.sb-nav { flex: 1; overflow-y: auto; overflow-x: hidden; margin-top: 4px; padding-right: 2px; }
+.sb-nav::-webkit-scrollbar { width: 4px; }
+.sb-nav::-webkit-scrollbar-thumb { background: var(--sb-line-2); border-radius: 3px; }
+.sb-group-label {
+display: block;
+padding: 16px 10px 6px;
+font-size: 10px;
+font-weight: 900;
+letter-spacing: 1.4px;
+text-transform: uppercase;
+color: var(--sb-ink-3);
+}
+.sb-group:first-child .sb-group-label { padding-top: 8px; }
+.sb-link {
+position: relative;
+display: flex;
+align-items: center;
+gap: 12px;
+padding: 8px 10px;
+margin-bottom: 4px;
+border-radius: var(--radius-sm);
+border: 1px solid transparent;
+color: var(--sb-ink-2);
+text-decoration: none;
+font-weight: 600;
+font-size: 13.5px;
+transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.sb-link:hover { background: var(--sb-surface); color: var(--sb-ink); transform: translateX(2px); }
+.sb-link:hover .sb-ic { border-color: var(--sb-line-2); color: var(--sb-ink); }
+.sb-link.active {
+background: var(--sb-neon-dim);
+border-color: var(--sb-neon-dim);
+color: var(--sb-neon);
+box-shadow: 0 0 16px var(--sb-neon-dim);
+}
+.sb-link.active::before {
+content: '';
+position: absolute;
+left: -12px;
+top: 8px;
+bottom: 8px;
+width: 3px;
+border-radius: 0 3px 3px 0;
+background: linear-gradient(180deg, var(--sb-neon), var(--sb-cyan));
+box-shadow: 0 0 10px var(--sb-glow);
+}
+.sb-ic {
+width: 32px;
+height: 32px;
+flex-shrink: 0;
+display: flex;
+align-items: center;
+justify-content: center;
+border-radius: 10px;
+background: var(--sb-field);
+border: 1px solid var(--sb-line);
+color: var(--sb-ink-2);
+transition: all 0.2s ease;
+}
+.sb-ic svg { width: 17px; height: 17px; }
+.sb-link.active .sb-ic {
+background: var(--sb-neon-dim);
+border-color: var(--sb-neon);
+color: var(--sb-neon);
+box-shadow: 0 0 12px var(--sb-neon-dim);
+}
+.sb-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-new-slot { margin-left: auto; flex-shrink: 0; display: inline-flex; }
+.sb-new {
+display: inline-flex;
+align-items: center;
+padding: 2px 8px;
+border-radius: var(--radius-full);
+background: var(--sb-hot-dim);
+border: 1px solid var(--sb-hot);
+color: var(--sb-hot);
+font-size: 9px;
+font-weight: 900;
+letter-spacing: 1px;
+animation: updatePulse 2s infinite;
+}
+/* ---------- Футер статуса ---------- */
+.sb-footer {
+margin-top: auto;
+padding-top: var(--space-sm);
+border-top: 1px solid var(--sb-line);
+display: flex;
+flex-direction: column;
+gap: 8px;
+}
+.sb-status-row {
+display: flex;
+justify-content: space-between;
+align-items: center;
+gap: 8px;
+font-size: 11.5px;
+font-weight: 700;
+color: var(--sb-ink-3);
+}
+.sb-status-name { display: inline-flex; align-items: center; gap: 7px; }
+.sb-status-name i { font-style: normal; }
+.sb-status-name svg { width: 14px; height: 14px; }
+.sb-status-val { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; }
+.sb-status-val.is-on { color: var(--sb-ok); }
+.sb-status-val.is-off { color: var(--sb-danger); }
+.sb-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.sb-status-val.is-on .sb-dot { box-shadow: 0 0 8px currentColor; animation: sbPulse 1.6s infinite alternate ease-in-out; }
+@keyframes sbPulse { 0% { opacity: 0.5; transform: scale(0.85); } 100% { opacity: 1; transform: scale(1.15); } }
+.sb-channel {
+display: flex;
+align-items: center;
+gap: 8px;
+padding: 8px 10px;
+background: var(--sb-field);
+border: 1px solid var(--sb-line);
+border-radius: var(--radius-sm);
+color: var(--sb-ink-2);
+font-size: 12px;
+font-weight: 700;
+}
+.sb-channel svg { width: 14px; height: 14px; color: var(--sb-hot); flex-shrink: 0; }
+.sb-channel-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ---------- Адаптив: icon-rail ---------- */
+@media (max-width: 1100px) {
+.sidebar { width: var(--sidebar-rail); padding: var(--space-md) 10px var(--space-sm); }
+.sb-brand { justify-content: center; padding-left: 0; padding-right: 0; }
+.sb-brand-text { display: none; }
+.sb-group-label { display: none; }
+.sb-group + .sb-group { border-top: 1px solid var(--sb-line); margin-top: 10px; padding-top: 10px; }
+.sb-link { justify-content: center; padding: 8px 0; }
+.sb-link:hover { transform: none; }
+.sb-link.active::before { left: -10px; }
+.sb-label { display: none; }
+.sb-new-slot { position: absolute; top: 4px; right: 4px; margin: 0; }
+.sb-new { width: 8px; height: 8px; padding: 0; font-size: 0; border-radius: 50%; background: var(--sb-hot); border: none; }
+.sb-status-row { justify-content: center; }
+.sb-status-name { display: none; }
+.sb-status-text { display: none; }
+.sb-channel { justify-content: center; padding: 8px 0; }
+.sb-channel-name { display: none; }
+}
+/* ---------- Доступность ---------- */
+@media (prefers-reduced-motion: reduce) {
+.sidebar *, .fx-eye { animation: none !important; transition: none !important; }
+}

@@ -1,5 +1,7 @@
+/* ФАЙЛ: js/views/guideView.js — v2 (текст приведён к новому названию раздела «Оверлеи») */
 import { store } from '../store.js';
 import { icons } from '../utils/icons.js';
+
 export const GuideView = {
 render: (state) => {
 // Автоматическая генерация списка команд из манифеста
@@ -20,16 +22,19 @@ return `
 </div>
 `;
 }).join('');
+
 const sysCmd = (cmd, desc) => `
 <li style="margin-bottom: 8px;">
 <code style="background: var(--bg-surface-hover); color: var(--accent-primary); padding: 2px 6px; border-radius: 4px; font-family: var(--font-mono); font-weight: 700;">${cmd}</code>
 <span style="color: var(--text-secondary);">— ${desc}</span>
 </li>`;
+
 return `
 <header class="view-header">
 <h1 class="view-title">Документация и Команды</h1>
 <p class="view-subtitle">Все функции лаунчера доступны для модераторов прямо из Twitch-чата.</p>
 </header>
+
 <div class="card mb-md">
 <h3 class="text-lg mb-md text-bold d-flex align-center gap-sm border-bottom pb-sm">
 ${icons.obs()} Подключение к OBS Studio
@@ -41,6 +46,7 @@ ${icons.obs()} Подключение к OBS Studio
 <li style="margin-bottom: 8px;"><strong>Инициализация:</strong> Перейдите на вкладку "Дашборд" и нажмите "Авто-настройка OBS". Лаунчер сам создаст 4 базовые сцены и разместит виджеты.</li>
 </ol>
 </div>
+
 <div class="card mb-md" style="border-color: var(--accent-glow);">
 <h3 class="text-lg mb-md text-bold d-flex align-center gap-sm border-bottom pb-sm">
 ${icons.sync()} Горячее обновление сцен (без перезапуска)
@@ -56,8 +62,9 @@ ${sysCmd('!refresh media chat', 'перезагрузить только пер�
 ${sysCmd('!refresh player', 'явно перезагрузить плеер (музыка продолжится с той же секунды)')}
 ${sysCmd('!refresh all', 'то же, что !refresh')}
 </ul>
-<p class="text-muted text-sm mt-md">Кулдаун 8 секунд между перезагрузками. Команды работают только для модераторов и стримера. Кнопки: «Перезагрузить сцены» на Дашборде, в сайдбаре «Оверлеи 2.0» и в мобильной панели.</p>
+<p class="text-muted text-sm mt-md">Кулдаун 8 секунд между перезагрузками. Команды работают только для модераторов и стримера. Кнопки: «Перезагрузить сцены» на Дашборде, в разделе «Оверлеи» и в мобильной панели.</p>
 </div>
+
 <div class="card">
 <h3 class="text-lg mb-md text-bold d-flex align-center gap-sm border-bottom pb-sm">
 ${icons.twitch()} Глобальные чат-команды модераторов

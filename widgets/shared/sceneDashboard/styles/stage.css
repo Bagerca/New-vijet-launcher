@@ -1,0 +1,51 @@
+/* ФАЙЛ: widgets/shared/sceneDashboard/styles/stage.css — v1 (стенд 1920×1080 с настоящим экраном и направляющими) */
+.sc-stage {
+  position: relative; width: 100%;
+  aspect-ratio: 16 / 9; max-height: 470px; min-height: 250px;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--sc-line-2);
+  overflow: hidden;
+  background-color: var(--sc-deep);
+  background-image:
+    radial-gradient(circle at 50% 40%, var(--sc-surface-2) 0%, transparent 66%),
+    linear-gradient(180deg, var(--sc-surface) 0%, var(--sc-deep) 100%);
+  transition: border-color 0.35s ease, box-shadow 0.35s ease;
+  box-shadow: 0 0 32px var(--sc-hot-dim), inset 0 0 70px var(--sc-shadow);
+}
+.sc-stage-inner { position: absolute; top: 50%; left: 50%; transform-origin: center center; z-index: 2; }
+.sc-frame-host { position: absolute; inset: 0; }
+.sc-iframe { width: 100%; height: 100%; border: none; background: transparent; overflow: hidden; display: block; }
+
+.sc-guides { position: absolute; inset: 0; z-index: 5; pointer-events: none; transition: opacity 0.3s ease; }
+.sc-guides.is-hidden { opacity: 0; }
+.sc-guide {
+  position: absolute; box-sizing: border-box;
+  border: 3px dashed var(--sc-cyan);
+  border-radius: 18px;
+  background: rgba(0, 229, 255, 0.06);
+}
+.sc-guide em {
+  position: absolute; top: 8px; left: 10px;
+  font-style: normal; font-size: 20px; font-weight: 900; letter-spacing: 2px;
+  color: var(--sc-cyan);
+  background: rgba(6, 7, 10, 0.72);
+  padding: 4px 10px; border-radius: 8px;
+}
+.sc-guide.is-own { border-color: var(--sc-ink-3); background: rgba(255, 255, 255, 0.04); border-style: solid; }
+.sc-guide.is-own em { color: var(--sc-ink-2); }
+.sc-guide.is-chat { border-color: var(--sc-neon); background: rgba(0, 255, 102, 0.07); }
+.sc-guide.is-chat em { color: var(--sc-neon); }
+.sc-guide.is-player { border-color: var(--sc-hot); background: rgba(255, 0, 127, 0.07); }
+.sc-guide.is-player em { color: var(--sc-hot); }
+.sc-guide.is-goal { border-color: var(--sc-warn); background: rgba(245, 158, 11, 0.07); }
+.sc-guide.is-goal em { color: var(--sc-warn); }
+.sc-guide.is-misc { border-color: var(--sc-cyan); }
+
+.sc-stage-loading { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--sc-deep); color: var(--sc-ink-3); font-weight: 700; font-size: 13px; transition: opacity 0.35s ease; }
+.sc-stage-loading.is-hidden { opacity: 0; pointer-events: none; }
+.sc-spinner { width: 18px; height: 18px; border: 2px solid var(--sc-line-2); border-top-color: var(--sc-hot); border-radius: 50%; animation: scSpin 0.8s linear infinite; }
+
+.sc-stage-hud { position: absolute; top: 12px; left: 12px; z-index: 8; display: flex; gap: 8px; pointer-events: none; }
+.sc-hud-chip { padding: 6px 13px; border-radius: var(--radius-full); background: var(--sc-scrim); border: 1px solid var(--sc-line-2); color: var(--sc-ink-2); font-size: 10.5px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; backdrop-filter: blur(8px); }
+
+@media (max-width: 900px) { .sc-stage { max-height: 330px; } }

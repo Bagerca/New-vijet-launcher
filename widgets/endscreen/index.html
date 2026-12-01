@@ -12,28 +12,24 @@
 <div class="orb orb-green"></div>
 </div>
 <div class="hud-container">
-<div class="clean-card main-panel">
+<div class="clean-card main-panel scene-in" id="main-panel">
 <div class="status-badge">
-<span class="pulse-dot red-dot"></span> ТРАНСЛЯЦИЯ ЗАВЕРШЕНА
+<span class="pulse-dot red-dot"></span> <span id="status-text">ТРАНСЛЯЦИЯ ЗАВЕРШЕНА</span>
 </div>
-<h1 class="ending-title" id="title-el">
-А всё,<br>а надо было раньше
-</h1>
-<div class="footer-text" id="subtitle-el">
-Спасибо всем, кто был сегодня на стриме 💜
+<h1 class="ending-title" id="title-el">Спасибо за просмотр!</h1>
+<div class="footer-text" id="subtitle-el">Увидимся на следующем стриме 💜</div>
 </div>
-</div>
-<!-- Правая панель: «колодец» чата, баблы живут строго внутри полей -->
-<div class="clean-card chat-panel">
+<div class="clean-card chat-panel" id="chat-panel">
 <div class="chat-title">
-<span class="pulse-dot green-dot"></span> Чат трансляции
+<span class="pulse-dot green-dot"></span> <span id="chat-title-text">Чат трансляции</span>
 </div>
 <div class="chat-placeholder">
 <span class="chat-placeholder-dot"></span>
-<span>Спасибо, что были в чате 💜</span>
+<span id="chat-hint-text">Спасибо, что были в чате 💜</span>
 </div>
 </div>
 </div>
-<script src="script.js"></script>
+<script src="../shared/tmi.min.js"></script>
+<script type="module" src="script.js"></script>
 </body>
 </html>

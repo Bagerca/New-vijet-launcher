@@ -1,0 +1,51 @@
+/* ФАЙЛ: widgets/blur/dashboard/styles/stage.css — v1 (стенд 1920×1080: мок сцены под настоящим виджетом, без off-скрима) */
+.bl-stage {
+  position: relative; width: 100%;
+  aspect-ratio: 16 / 9; max-height: 460px; min-height: 240px;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--bl-line-2);
+  overflow: hidden;
+  background-color: var(--bl-deep);
+  background-image:
+    radial-gradient(circle at 50% 40%, var(--bl-surface-2) 0%, transparent 66%),
+    linear-gradient(180deg, var(--bl-surface) 0%, var(--bl-deep) 100%);
+  transition: border-color 0.35s ease, box-shadow 0.35s ease;
+  box-shadow: 0 0 32px var(--bl-cyan-dim), inset 0 0 70px var(--bl-shadow);
+}
+.bl-stage.is-covered { border-color: var(--bl-hot); box-shadow: 0 0 34px var(--bl-hot-dim), inset 0 0 70px var(--bl-shadow); }
+.bl-stage-inner { position: absolute; top: 50%; left: 50%; transform-origin: center center; z-index: 2; }
+.bl-mock { position: absolute; inset: 0; }
+.bl-mock-grid {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(var(--bl-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bl-grid-line) 1px, transparent 1px);
+  background-size: 80px 80px;
+}
+.bl-mock-cam {
+  position: absolute; left: 60px; top: 200px; width: 440px; height: 290px;
+  border-radius: 24px; border: 3px solid var(--bl-cyan);
+  background: linear-gradient(135deg, var(--bl-cyan-dim), var(--bl-hot-dim));
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 40px var(--bl-cyan-dim);
+}
+.bl-mock-cam em { font-style: normal; font-size: 34px; font-weight: 900; letter-spacing: 8px; color: var(--bl-cyan); opacity: 0.6; }
+.bl-mock-game {
+  position: absolute; left: 560px; top: 260px; width: 1000px; height: 560px;
+  border-radius: 24px; border: 2px dashed var(--bl-line-2);
+  background: linear-gradient(135deg, var(--bl-grid-line), transparent);
+  display: flex; align-items: center; justify-content: center;
+}
+.bl-mock-game em { font-style: normal; font-size: 38px; font-weight: 900; letter-spacing: 10px; color: var(--bl-ink-3); opacity: 0.45; }
+.bl-mock-bar { position: absolute; left: 60px; bottom: 60px; width: 1500px; height: 66px; border-radius: 18px; background: var(--bl-grid-line); border: 1px solid var(--bl-line); }
+.bl-frame-host { position: absolute; inset: 0; }
+.bl-iframe { width: 100%; height: 100%; border: none; background: transparent; overflow: hidden; display: block; }
+.bl-stage-loading { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--bl-deep); color: var(--bl-ink-3); font-weight: 700; font-size: 13px; transition: opacity 0.35s ease; }
+.bl-stage-loading.is-hidden { opacity: 0; pointer-events: none; }
+.bl-spinner { width: 18px; height: 18px; border: 2px solid var(--bl-line-2); border-top-color: var(--bl-hot); border-radius: 50%; animation: blSpin 0.8s linear infinite; }
+.bl-stage-hud { position: absolute; top: 12px; left: 12px; z-index: 8; display: flex; gap: 8px; pointer-events: none; }
+.bl-hud-chip { padding: 6px 13px; border-radius: var(--radius-full); background: var(--bl-scrim); border: 1px solid var(--bl-line-2); color: var(--bl-ink-2); font-size: 10.5px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; backdrop-filter: blur(8px); transition: all 0.3s ease; }
+.bl-hud-chip.is-live { border-color: var(--bl-hot); color: var(--bl-hot); box-shadow: 0 0 14px var(--bl-hot-dim); }
+@media (max-width: 900px) {
+  .bl-stage { max-height: 320px; }
+}
