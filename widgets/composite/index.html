@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Stream Pack — слой виджетов</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- Холст слоя: сюда абсолютно позиционируются iframe'ы виджетов -->
+<div id="layer-root" class="layer-root"></div>
+<!-- Отладочный индикатор. Виден ТОЛЬКО при ?debug=1 — на стрим не попадает -->
+<div id="layer-status" class="layer-status is-hidden"></div>
+<script type="module" src="script.js"></script>
+</body>
+</html>

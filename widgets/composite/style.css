@@ -1,0 +1,78 @@
+/* ФАЙЛ: widgets/composite/style.css — v1
+   Страница-слой: прозрачный холст, внутри — iframe'ы виджетов
+   в НАТУРАЛЬНУЮ величину, масштаб и кроп заданы снаружи.
+   Так внутренняя вёрстка виджетов (100vw/100vh, шрифты) работает
+   ровно так же, как в отдельном браузер-источнике. */
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+
+.layer-root {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  background: transparent;
+  isolation: isolate;
+}
+
+/* Обёртка = видимая область источника после кропа и масштаба.
+   overflow:hidden воспроизводит кроп OBS. */
+.layer-slot {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+  background: transparent;
+}
+
+.layer-slot.is-off {
+  display: none;
+}
+
+/* Iframe всегда натурального размера виджета.
+   transform-origin: top left — чтобы масштаб совпадал с математикой OBS. */
+.layer-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  pointer-events: none;
+  transform-origin: top left;
+}
+
+/* Отладка: ?debug=1. На стрим никогда не показывается. */
+.layer-status {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2147483000;
+  max-width: 760px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(6, 7, 10, 0.92);
+  border: 1px solid #00e5ff;
+  color: #00e5ff;
+  font: 700 12px/1.5 ui-monospace, Consolas, monospace;
+  pointer-events: none;
+  white-space: pre-wrap;
+}
+
+.layer-status.is-hidden {
+  display: none;
+}
+
+.layer-status.is-error {
+  border-color: #ff0050;
+  color: #ff0050;
+}

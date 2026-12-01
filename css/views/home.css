@@ -1,4 +1,4 @@
-/* ФАЙЛ: css/views/home.css — v3 (пульт: статус-полоса первым экраном, аварийная полоса вместо шапки) */
+/* ФАЙЛ: css/views/home.css — v4 (+ карточка «Режим сцен»: Раздельно ↔ Слои) */
 .hv-root {
 --hv-line: var(--border-subtle);
 --hv-line-2: var(--border-hover);
@@ -30,6 +30,7 @@ position: relative; z-index: 1;
 .hv-anim { animation: hvIn 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes hvIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes hvPulse { 0% { opacity: 0.4; transform: scale(0.85); } 100% { opacity: 1; transform: scale(1.15); } }
+
 /* ---------- Аварийная полоса: видна только когда что-то не так ---------- */
 .hv-alert {
 display: flex; align-items: center; gap: 10px;
@@ -48,6 +49,7 @@ animation: hvAlertIn 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 .hv-alert.is-bad .hv-alert-ic { animation: hvPulse 1.3s infinite alternate ease-in-out; }
 .hv-alert-text { min-width: 0; }
 @keyframes hvAlertIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+
 /* ---------- Статус-полоса ---------- */
 .hv-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .hv-tile { position: relative; display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: var(--hv-surface); border: 1px solid var(--hv-line); border-radius: var(--radius-md); overflow: hidden; transition: border-color 0.25s ease, transform 0.25s ease; }
@@ -70,12 +72,14 @@ animation: hvAlertIn 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 .hv-tile.is-bad .hv-tile-dot { background: var(--hv-bad); box-shadow: 0 0 8px var(--hv-bad); }
 .hv-tile.is-info .hv-tile-dot { background: var(--hv-cyan); }
 .hv-tile-dot.is-pulse { animation: hvPulse 1.6s infinite alternate ease-in-out; }
+
 /* ---------- Карточки ---------- */
 .hv-card { background: var(--hv-surface); border: 1px solid var(--hv-line); border-radius: var(--radius-md); padding: 20px; box-shadow: 0 10px 30px var(--hv-shadow); }
 .hv-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); flex-wrap: wrap; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--hv-line); }
 .hv-card-title { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 800; color: var(--hv-ink); }
 .hv-card-title svg { width: 17px; height: 17px; color: var(--hv-hot); }
 .hv-card-sub { font-size: 11.5px; color: var(--hv-ink-3); font-weight: 600; }
+
 /* ---------- Кнопки ---------- */
 .hv-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 16px; border-radius: var(--radius-sm); border: 1px solid var(--hv-line-2); background: var(--hv-surface-2); color: var(--hv-ink); font-family: inherit; font-size: 12px; font-weight: 800; letter-spacing: 0.4px; cursor: pointer; transition: transform 0.18s ease, box-shadow 0.22s ease, background 0.22s ease, border-color 0.22s ease, color 0.22s ease; white-space: nowrap; }
 .hv-btn svg { width: 15px; height: 15px; }
@@ -92,12 +96,16 @@ animation: hvAlertIn 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 .hv-btn.is-accent:hover:not(:disabled) { box-shadow: 0 0 28px var(--hv-hot-glow); }
 .hv-btn.is-ghost { background: transparent; color: var(--hv-ink-2); }
 .hv-btn.is-ghost:hover:not(:disabled) { color: var(--hv-cyan); border-color: var(--hv-cyan); background: var(--hv-cyan-dim); }
+/* Подтверждение опасного действия вторым нажатием */
+.hv-btn.is-armed { background: var(--hv-warn); border-color: var(--hv-warn); color: var(--hv-deep); box-shadow: 0 0 18px var(--hv-warn-dim); animation: hvPulse 0.9s infinite alternate ease-in-out; }
+.hv-btn.is-armed:hover:not(:disabled) { box-shadow: 0 0 26px var(--hv-warn-dim); }
 .hv-icon-btn { width: 34px; height: 34px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); border: 1px solid var(--hv-line-2); background: var(--hv-field); color: var(--hv-ink-2); cursor: pointer; transition: all 0.18s ease; }
 .hv-icon-btn svg { width: 15px; height: 15px; }
 .hv-icon-btn:hover:not(:disabled) { color: var(--hv-cyan); border-color: var(--hv-cyan); background: var(--hv-cyan-dim); }
 .hv-icon-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 .hv-icon-btn.is-danger:hover:not(:disabled) { color: var(--hv-bad); border-color: var(--hv-bad); background: var(--hv-bad-dim); }
 .hv-icon-btn.is-armed { background: var(--hv-bad); border-color: var(--hv-bad); color: var(--hv-ink); animation: hvPulse 0.9s infinite alternate ease-in-out; }
+
 /* ---------- Центр обновлений ---------- */
 .hv-upd { position: relative; display: flex; align-items: flex-start; gap: 14px; padding: 16px; border: 1px solid var(--hv-line); border-radius: var(--radius-md); background: var(--hv-field); overflow: hidden; transition: border-color 0.3s ease, background 0.3s ease; }
 .hv-upd + .hv-upd { margin-top: 12px; }
@@ -128,8 +136,9 @@ animation: hvAlertIn 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 .hv-notes p { font-size: 12px; color: var(--hv-ink-2); line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .hv-progress { height: 7px; border-radius: 4px; background: var(--hv-line-2); overflow: hidden; }
 .hv-progress-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--hv-neon), var(--hv-cyan)); box-shadow: 0 0 10px var(--hv-glow); transition: width 0.3s ease; position: relative; overflow: hidden; }
-.hv-progress-fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent); background-size: 200% 100%; animation: hvShimmer 1.4s linear infinite; }
+.hv-progress-fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--hv-line-2), transparent); background-size: 200% 100%; animation: hvShimmer 1.4s linear infinite; }
 .hv-progress-meta { display: flex; justify-content: space-between; gap: 10px; font-family: var(--font-mono); font-size: 10.5px; color: var(--hv-ink-3); }
+
 /* ---------- Сцены ---------- */
 .hv-scenes-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .hv-scene-tile { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--hv-line); border-radius: var(--radius-md); background: var(--hv-field); transition: border-color 0.25s ease; }
@@ -146,6 +155,87 @@ animation: hvAlertIn 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 .hv-last.is-ok { color: var(--hv-ok); border-color: var(--hv-ok-dim); background: var(--hv-ok-dim); }
 .hv-last.is-warn { color: var(--hv-warn); border-color: var(--hv-warn-dim); background: var(--hv-warn-dim); }
 .hv-last-time { margin-left: auto; font-family: var(--font-mono); font-size: 10px; opacity: 0.7; }
+
+/* ---------- Режим сцен: Раздельно ↔ Слои ---------- */
+.hv-mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.hv-mode-tile {
+position: relative; display: flex; align-items: flex-start; gap: 12px;
+padding: 15px 16px; border-radius: var(--radius-md);
+border: 1px solid var(--hv-line); background: var(--hv-field);
+overflow: hidden; transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+}
+.hv-mode-tile::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--hv-line-2); transition: background 0.25s ease; }
+.hv-mode-tile:hover { transform: translateY(-2px); border-color: var(--hv-line-2); }
+.hv-mode-tile.is-free.is-active { border-color: var(--hv-neon); box-shadow: 0 0 20px var(--hv-neon-dim); }
+.hv-mode-tile.is-free.is-active::before { background: linear-gradient(180deg, var(--hv-neon), var(--hv-cyan)); }
+.hv-mode-tile.is-packed.is-active { border-color: var(--hv-cyan); box-shadow: 0 0 20px var(--hv-cyan-dim); }
+.hv-mode-tile.is-packed.is-active::before { background: linear-gradient(180deg, var(--hv-cyan), var(--hv-hot)); }
+.hv-mode-ic {
+width: 40px; height: 40px; flex-shrink: 0;
+display: flex; align-items: center; justify-content: center;
+border-radius: 12px; background: var(--hv-surface);
+border: 1px solid var(--hv-line-2); color: var(--hv-ink-3);
+transition: color 0.25s ease, border-color 0.25s ease, background 0.25s ease;
+}
+.hv-mode-ic svg { width: 19px; height: 19px; }
+.hv-mode-tile.is-free.is-active .hv-mode-ic { color: var(--hv-neon); border-color: var(--hv-neon); background: var(--hv-neon-dim); }
+.hv-mode-tile.is-packed.is-active .hv-mode-ic { color: var(--hv-cyan); border-color: var(--hv-cyan); background: var(--hv-cyan-dim); }
+.hv-mode-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.hv-mode-name { font-size: 14px; font-weight: 900; letter-spacing: 0.4px; color: var(--hv-ink-2); text-transform: uppercase; }
+.hv-mode-tile.is-active .hv-mode-name { color: var(--hv-ink); }
+.hv-mode-desc { font-size: 11.5px; font-weight: 600; color: var(--hv-ink-3); line-height: 1.55; }
+.hv-mode-flag {
+flex-shrink: 0; font-size: 8.5px; font-weight: 900; letter-spacing: 1px;
+padding: 3px 8px; border-radius: var(--radius-full);
+background: var(--hv-surface); border: 1px solid var(--hv-line-2); color: var(--hv-ink-3);
+}
+.hv-mode-tile.is-free.is-active .hv-mode-flag { background: var(--hv-neon); border-color: var(--hv-neon); color: var(--hv-deep); }
+.hv-mode-tile.is-packed.is-active .hv-mode-flag { background: var(--hv-cyan); border-color: var(--hv-cyan); color: var(--hv-deep); }
+
+.hv-mode-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.hv-mode-stat {
+display: flex; flex-direction: column; gap: 2px; align-items: center;
+padding: 9px 6px; border-radius: 11px; text-align: center;
+background: var(--hv-field); border: 1px solid var(--hv-line);
+}
+.hv-mode-stat-val { font-family: var(--font-mono); font-size: 16px; font-weight: 900; line-height: 1.1; color: var(--hv-cyan); font-variant-numeric: tabular-nums; }
+.hv-mode-stat:nth-child(2) .hv-mode-stat-val { color: var(--hv-neon); }
+.hv-mode-stat:nth-child(3) .hv-mode-stat-val { color: var(--hv-hot); }
+.hv-mode-stat:nth-child(4) .hv-mode-stat-val { color: var(--hv-ink-2); font-size: 13px; }
+.hv-mode-stat-name { font-size: 8.5px; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; color: var(--hv-ink-3); line-height: 1.3; }
+
+.hv-mode-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.hv-mode-chip {
+display: inline-flex; align-items: center; gap: 7px;
+padding: 5px 11px; border-radius: var(--radius-full);
+background: var(--hv-surface); border: 1px solid var(--hv-line-2);
+font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; color: var(--hv-ink-3);
+animation: hvIn 0.3s ease both;
+}
+.hv-mode-chip em { font-style: normal; font-family: var(--font-family); font-size: 11px; font-weight: 900; letter-spacing: 0.3px; color: var(--hv-cyan); }
+
+.hv-mode-busy {
+display: flex; align-items: center; gap: 9px; margin-top: 12px;
+padding: 10px 13px; border-radius: var(--radius-sm);
+background: var(--hv-warn-dim); border: 1px solid var(--hv-warn);
+color: var(--hv-warn); font-size: 12px; font-weight: 800;
+animation: hvIn 0.3s ease both;
+}
+.hv-mode-busy-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex-shrink: 0; animation: hvPulse 0.9s infinite alternate ease-in-out; }
+
+.hv-mode-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.hv-mode-note { margin-top: 10px; font-size: 11px; font-weight: 600; color: var(--hv-ink-3); line-height: 1.6; }
+.hv-mode-empty {
+display: flex; flex-direction: column; align-items: center; gap: 9px;
+padding: 30px 20px; text-align: center;
+border: 1px dashed var(--hv-line-2); border-radius: var(--radius-md);
+background: var(--hv-field); color: var(--hv-ink-3);
+}
+.hv-mode-empty svg { width: 28px; height: 28px; opacity: 0.55; }
+.hv-mode-empty-title { font-size: 14px; font-weight: 800; color: var(--hv-ink-2); }
+.hv-mode-empty-sub { font-size: 12px; line-height: 1.6; max-width: 460px; }
+.hv-mode-empty-sub code { font-family: var(--font-mono); color: var(--hv-neon); background: var(--hv-surface); border: 1px solid var(--hv-line); padding: 1px 6px; border-radius: 5px; font-size: 11px; }
+
 /* ---------- Журнал ---------- */
 .hv-log-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .hv-filter { display: flex; gap: 4px; padding: 3px; border-radius: var(--radius-full); background: var(--hv-field); border: 1px solid var(--hv-line); flex-wrap: wrap; }
@@ -168,8 +258,23 @@ animation: hvAlertIn 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 .hv-log.error { border-left-color: var(--hv-bad); } .hv-log.error .hv-log-msg { color: var(--hv-bad); }
 .hv-log-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--hv-ink-3); padding: 40px 16px; text-align: center; margin: auto; }
 .hv-log-empty svg { width: 26px; height: 26px; opacity: 0.5; }
+
 /* ---------- Адаптив ---------- */
-@media (max-width: 1100px) { .hv-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 900px) { .hv-scenes-grid { grid-template-columns: 1fr; } .hv-upd { flex-wrap: wrap; } .hv-upd-side { flex-direction: row; align-items: center; width: 100%; justify-content: flex-end; } }
-@media (max-width: 560px) { .hv-tiles { grid-template-columns: 1fr; } .hv-card-head { flex-direction: column; align-items: flex-start; } }
+@media (max-width: 1100px) {
+.hv-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hv-mode-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+.hv-scenes-grid { grid-template-columns: 1fr; }
+.hv-mode-grid { grid-template-columns: 1fr; }
+.hv-upd { flex-wrap: wrap; }
+.hv-upd-side { flex-direction: row; align-items: center; width: 100%; justify-content: flex-end; }
+}
+@media (max-width: 560px) {
+.hv-tiles { grid-template-columns: 1fr; }
+.hv-card-head { flex-direction: column; align-items: flex-start; }
+.hv-mode-actions { flex-direction: column; align-items: stretch; }
+.hv-mode-actions .hv-btn { width: 100%; }
+.hv-mode-flag { display: none; }
+}
 @media (prefers-reduced-motion: reduce) { .hv-root *, .hv-root *::before, .hv-root *::after { animation: none !important; transition: none !important; } }

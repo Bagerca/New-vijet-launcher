@@ -9,3 +9,9 @@ packs/
 data/external-sources.json
 data/external-sources.backup.json
 data/external-sources.json.tmp
+
+# === ЛОКАЛЬНАЯ РАСКЛАДКА СЦЕН ===
+# Снимок живой раскладки OBS для режима «Слои» + данные возврата в «Раздельно».
+# У каждой машины своя: координаты, видимость, backup shutdown-флагов.
+data/composite-layout.json
+data/composite-layout.json.tmp

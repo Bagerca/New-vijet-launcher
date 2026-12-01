@@ -1,4 +1,4 @@
-/* ФАЙЛ: js/store.js — v4.2 (+ тихие опросы экранов сцен: STARTSCREEN_REQUEST_STATE, ENDSCREEN_REQUEST_STATE) */
+/* ФАЙЛ: js/store.js — v4.3 (+ состояние режимов сцен «Раздельно ↔ Слои») */
 import { widgetsManifest } from '../data/widgetsManifest.js';
 
 function isObject(item) { return (item && typeof item === 'object' && !Array.isArray(item)); }
@@ -31,7 +31,8 @@ const QUIET_ACTIONS = new Set([
   'UPTIME_REQUEST_STATE', 'GOAL_REQUEST_STATE', 'TICKER_REQUEST_STATE',
   'BLUR_REQUEST_STATE', 'SHOUTOUT_REQUEST_STATE', 'EMOTES_REQUEST_STATE',
   'TTS_REQUEST_STATE', 'PARTICLES_REQUEST_STATE',
-  'STARTSCREEN_REQUEST_STATE', 'ENDSCREEN_REQUEST_STATE'
+  'STARTSCREEN_REQUEST_STATE', 'ENDSCREEN_REQUEST_STATE',
+  'COMPOSITE_STATE', 'COMPOSITE_REFRESH_DONE'
 ]);
 
 export const PACK_DEFAULTS = {
@@ -52,6 +53,26 @@ export const PACK_DEFAULTS = {
   isRefreshing: false,
   lastRefresh: null,
   supported: true
+};
+
+/**
+ * Режимы сцен. mode: 'split' (18 отдельных источников) | 'layers' (композиты).
+ * busy — флаг бэкенда, isWorking — локальный флаг ожидания IPC-ответа.
+ */
+export const COMPOSITE_DEFAULTS = {
+  supported: true,
+  mode: 'split',
+  busy: false,
+  exists: false,
+  updatedAt: 0,
+  layerCount: 0,
+  widgetCount: 0,
+  scenes: [],
+  canvas: { width: 1920, height: 1080 },
+  isWorking: false,
+  workingAction: null,
+  lastResult: null,
+  error: null
 };
 
 function applyAtomicKeys(merged, source) {
@@ -95,6 +116,7 @@ export class Store {
       config: { obsPath: '', twitchChannel: 'ksusha__sher', githubRepo: 'Bagerca/New-vijet-launcher', widgets: {} },
       updateInfo: { hasUpdate: false, isChecking: false, currentVersion: '1.0.0', latestVersion: '1.0.0', releaseNotes: '', downloadUrl: null, isUpdating: false, progressPercent: 0, statusText: '' },
       packInfo: { ...PACK_DEFAULTS },
+      compositeInfo: { ...COMPOSITE_DEFAULTS },
       isElectronEnv: typeof window !== 'undefined' && Boolean(window.obsAPI)
     };
     this.listeners = new Set();
@@ -120,7 +142,7 @@ export class Store {
         } catch (err) {}
       }
     });
-    console.log('[Store] v4.2 готов. Electron:', this.state.isElectronEnv);
+    console.log('[Store] v4.3 готов. Electron:', this.state.isElectronEnv);
   }
 
   _initWS() {
@@ -237,10 +259,18 @@ export class Store {
 
   setState(partial) { this.state = { ...this.state, ...partial }; this.notify(); }
 
-  setUpdateInfo(info) { this.state.updateInfo = { ...this.state.updateInfo, ...(info || {}) }; this.notify(); }
+  setUpdateInfo(info) {
+    this.state.updateInfo = { ...this.state.updateInfo, ...(info || {}) };
+    this.notify();
+  }
 
   setPackInfo(info) {
     this.state.packInfo = { ...PACK_DEFAULTS, ...this.state.packInfo, ...(info || {}) };
+    this.notify();
+  }
+
+  setCompositeInfo(info) {
+    this.state.compositeInfo = { ...COMPOSITE_DEFAULTS, ...this.state.compositeInfo, ...(info || {}) };
     this.notify();
   }
 

@@ -1,3 +1,4 @@
+/* ФАЙЛ: preload.js — v2 (+ мост режимов сцен «Раздельно ↔ Слои») */
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('obsAPI', {
@@ -31,6 +32,12 @@ contextBridge.exposeInMainWorld('obsAPI', {
 
   // Горячий рефреш браузер-источников OBS
   refreshScenes: (payload) => ipcRenderer.invoke('scenes-refresh', payload),
+
+  // Режимы сцен: «Раздельно» (18 источников) ↔ «Слои» (композиты)
+  getCompositeStatus: () => ipcRenderer.invoke('composite-status'),
+  assembleLayers: (customPath) => ipcRenderer.invoke('composite-assemble', customPath),
+  disassembleLayers: (customPath) => ipcRenderer.invoke('composite-disassemble', customPath),
+  onCompositeStatus: (callback) => ipcRenderer.on('composite-status', (event, status) => callback(status)),
 
   onLog: (callback) => ipcRenderer.on('obs-log', (event, data) => callback(data)),
   onRemoteConfigUpdate: (callback) => ipcRenderer.on('remote-config-update', (event, config) => callback(config))

@@ -1,3 +1,4 @@
+/* ФАЙЛ: main.js — v2 (Electron-точка входа + IPC режимов сцен «Раздельно ↔ Слои») */
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -26,6 +27,21 @@ function sendLog(message, type = 'info') {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('obs-log', { message, type });
 }
 
+/**
+ * Рассылает актуальный статус слоёв в интерфейс.
+ * Вызывается после любых операций, которые могут изменить режим сцен,
+ * чтобы Дашборд не показывал устаревший режим.
+ */
+function pushCompositeStatus() {
+  try {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const status = serverManager.getCompositeStatus();
+    mainWindow.webContents.send('composite-status', status);
+  } catch (e) {
+    console.warn('[Composite] Статус не отправлен в интерфейс:', e.message);
+  }
+}
+
 app.whenReady().then(() => {
   serverManager.startServers();
   createWindow();
@@ -38,6 +54,7 @@ app.whenReady().then(() => {
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 
 ipcMain.handle('get-config', () => configManager.getConfig());
+
 ipcMain.handle('save-config', (event, newConfig) => {
   configManager.saveConfig(newConfig);
   serverManager.broadcastToWidgets({ event: 'CONFIG_UPDATED', data: newConfig });
@@ -51,7 +68,15 @@ ipcMain.handle('select-obs-path', async () => {
   return (canceled || filePaths.length === 0) ? null : filePaths[0];
 });
 
-ipcMain.handle('setup-obs', async (event, customPath) => await obsManager.runObsSetup(customPath, sendLog, serverManager.PORT_HTTP));
+ipcMain.handle('setup-obs', async (event, customPath) => {
+  try {
+    // Авто-настройка сама разбирает слои (ensureSplitInside) — режим станет «Раздельно».
+    return await obsManager.runObsSetup(customPath, sendLog, serverManager.PORT_HTTP);
+  } finally {
+    pushCompositeStatus();
+  }
+});
+
 ipcMain.handle('get-local-ip', () => serverManager.getLocalIP());
 ipcMain.handle('toggle-tunnel', async () => await serverManager.toggleTunnel());
 ipcMain.handle('get-tunnel-status', () => serverManager.getTunnelStatus());
@@ -164,3 +189,56 @@ ipcMain.handle('pack-rollback', async () => {
 });
 
 ipcMain.handle('scenes-refresh', async (event, payload) => await serverManager.refreshScenes(payload || {}));
+
+// === IPC: РЕЖИМЫ СЦЕН «РАЗДЕЛЬНО ↔ СЛОИ» ===
+// Раздельно: 18 отдельных браузер-источников, всё двигается мышью в OBS.
+// Слои:      композитные страницы по живой раскладке OBS, меньше процессов и RAM.
+ipcMain.handle('composite-status', () => {
+  try {
+    return serverManager.getCompositeStatus();
+  } catch (e) {
+    console.error('[Composite] composite-status упал:', e);
+    return {
+      supported: false, mode: 'split', busy: false, exists: false,
+      updatedAt: 0, layerCount: 0, widgetCount: 0, scenes: [],
+      canvas: { width: 1920, height: 1080 }, error: e.message
+    };
+  }
+});
+
+ipcMain.handle('composite-assemble', async (event, customPath) => {
+  sendLog('Собираю виджеты в слои по текущей раскладке OBS…', 'info');
+  try {
+    const result = await serverManager.assembleComposite(customPath, sendLog);
+    if (result && result.status === 'ok') {
+      sendLog(result.message || 'Слои собраны.', 'success');
+    } else {
+      const level = result && result.status === 'nothing' ? 'warn' : 'error';
+      sendLog((result && result.message) || 'Слои не собраны.', level);
+    }
+    return result;
+  } catch (e) {
+    sendLog(`Сбой сборки слоёв: ${e.message}`, 'error');
+    return { status: 'error', mode: 'split', message: e.message };
+  } finally {
+    pushCompositeStatus();
+  }
+});
+
+ipcMain.handle('composite-disassemble', async (event, customPath) => {
+  sendLog('Разбираю слои — возвращаю отдельные источники на их места…', 'info');
+  try {
+    const result = await serverManager.disassembleComposite(customPath, sendLog);
+    if (result && result.status === 'ok') {
+      sendLog(result.message || 'Слои разобраны.', 'success');
+    } else {
+      sendLog((result && result.message) || 'Слои не разобраны.', 'error');
+    }
+    return result;
+  } catch (e) {
+    sendLog(`Сбой разборки слоёв: ${e.message}`, 'error');
+    return { status: 'error', mode: 'layers', message: e.message };
+  } finally {
+    pushCompositeStatus();
+  }
+});

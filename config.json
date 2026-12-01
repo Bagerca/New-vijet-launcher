@@ -30,7 +30,7 @@
       "accentColor": "#ff007f"
     },
     "particles": {
-      "enabled": true,
+      "enabled": false,
       "count": 30,
       "distance": 80,
       "speed": 0.2,
