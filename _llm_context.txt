@@ -198,7 +198,7 @@ data/composite-layout.json.tmp
       "tiktokHandle": ""
     },
     "media": {
-      "isActive": false,
+      "isActive": true,
       "libId": "atomic",
       "ytLink": "",
       "autoColor": true,
@@ -516,7 +516,7 @@ ipcMain.handle('composite-disassemble', async (event, customPath) => {
 {
   "name": "stream-launcher",
   "productName": "Stream Pack Launcher",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "OBS Auto-Setup Launcher",
   "main": "main.js",
   "scripts": {
@@ -596,7 +596,7 @@ contextBridge.exposeInMainWorld('obsAPI', {
 --- START OF FILE version.json ---
 
 {
-  "version": "2.0.1",
+  "version": "2.0.2",
   "githubRepo": "Bagerca/New-vijet-launcher",
   "channel": "stable"
 }
@@ -6926,6 +6926,96 @@ setTimeout(checkBackgroundUpdates, 1500);
 
 bootstrap();
 
+--- START OF FILE js/dashboardRegistry.js ---
+
+/* ФАЙЛ: js/dashboardRegistry.js — v1 (статический реестр дашбордов для совместимости с file://)
+ *
+ * ЗАЧЕМ:
+ * Динамический import() не работает через протокол file:// в Chromium/Electron
+ * (CORS-политика блокирует загрузку модулей с origin null).
+ * Этот файл статически импортирует все Dashboard.js при старте приложения,
+ * что гарантирует работу и через file:// (Electron), и через http:// (браузер).
+ *
+ * ПЛАТА:
+ * Все ~17 дашбордов загружаются eagerly при старте. Для локального Electron
+ * это десятки килобайт на диске — несущественно.
+ *
+ * ДОБАВИЛ НОВЫЙ ДАШБОРД?
+ * 1. Создай widgets/<id>/dashboard/Dashboard.js
+ * 2. Добавь строку в data/v2Registry.js (RAW_DASHBOARDS)
+ * 3. Добавь import + запись в dashboardRegistry ниже
+ */
+
+// === СТАТИЧЕСКИЕ ИМПОРТЫ ВСЕХ ДАШБОРДОВ ===
+import * as playerDash from '../widgets/player/dashboard/Dashboard.js';
+import * as mediaDash from '../widgets/media/dashboard/Dashboard.js';
+import * as socialsDash from '../widgets/socials/dashboard/Dashboard.js';
+import * as deathsDash from '../widgets/deaths/dashboard/Dashboard.js';
+import * as chatDash from '../widgets/chat/dashboard/Dashboard.js';
+import * as frameDash from '../widgets/frame/dashboard/Dashboard.js';
+import * as alertsDash from '../widgets/alerts/dashboard/Dashboard.js';
+import * as uptimeDash from '../widgets/uptime/dashboard/Dashboard.js';
+import * as goalDash from '../widgets/goal/dashboard/Dashboard.js';
+import * as tickerDash from '../widgets/ticker/dashboard/Dashboard.js';
+import * as blurDash from '../widgets/blur/dashboard/Dashboard.js';
+import * as shoutoutDash from '../widgets/shoutout/dashboard/Dashboard.js';
+import * as emotesDash from '../widgets/emotes/dashboard/Dashboard.js';
+import * as ttsDash from '../widgets/tts/dashboard/Dashboard.js';
+import * as particlesDash from '../widgets/particles/dashboard/Dashboard.js';
+import * as startscreenDash from '../widgets/startscreen/dashboard/Dashboard.js';
+import * as endscreenDash from '../widgets/endscreen/dashboard/Dashboard.js';
+
+/**
+ * Карта id → модуль дашборда.
+ * Ключи в нижнем регистре, значения — namespace-объекты из import * as.
+ */
+export const dashboardRegistry = {
+  player: playerDash,
+  media: mediaDash,
+  socials: socialsDash,
+  deaths: deathsDash,
+  chat: chatDash,
+  frame: frameDash,
+  alerts: alertsDash,
+  uptime: uptimeDash,
+  goal: goalDash,
+  ticker: tickerDash,
+  blur: blurDash,
+  shoutout: shoutoutDash,
+  emotes: emotesDash,
+  tts: ttsDash,
+  particles: particlesDash,
+  startscreen: startscreenDash,
+  endscreen: endscreenDash
+};
+
+// Логируем при старте — видно, сколько модулей успешно загружено.
+const _loadedCount = Object.keys(dashboardRegistry).length;
+console.log(`[DashboardRegistry] v1: ${_loadedCount} дашбордов зарегистрировано (статический реестр, file:// safe)`);
+
+/**
+ * Получить модуль дашборда по id.
+ * Возвращает namespace-объект (с .default) или null если id не зарегистрирован.
+ * @param {string} id — идентификатор виджета (например 'alerts', 'player')
+ * @returns {object|null}
+ */
+export function getDashboardModule(id) {
+  const key = String(id || '').toLowerCase();
+  const mod = dashboardRegistry[key] || null;
+  if (!mod) {
+    console.warn(`[DashboardRegistry] Дашборд "${key}" не найден в реестре. Доступные: ${Object.keys(dashboardRegistry).join(', ')}`);
+  }
+  return mod;
+}
+
+/**
+ * Список всех зарегистрированных id (для диагностики).
+ * @returns {string[]}
+ */
+export function getRegisteredIds() {
+  return Object.keys(dashboardRegistry);
+}
+
 --- START OF FILE js/router.js ---
 
 /* ФАЙЛ: js/router.js — v5 (карта редиректов: старые deep-ссылки живут, кнопка «Назад» не зацикливается) */
@@ -9569,8 +9659,9 @@ export const SettingsView = {
 
 --- START OF FILE js/views/widgetsV2View.js ---
 
-/* ФАЙЛ: js/views/widgetsV2View.js — v19 (навигация сгруппирована по категориям: Оверлеи / Чат / Медиа / Экраны сцен) */
+/* ФАЙЛ: js/views/widgetsV2View.js — v20 (статический реестр вместо dynamic import для file:// совместимости) */
 import { V2_DASHBOARDS } from '../../data/v2Registry.js';
+import { getDashboardModule, getRegisteredIds } from '../dashboardRegistry.js';
 
 const GROUPS = [
   { id: 'overlay', label: 'Оверлеи' },
@@ -9583,8 +9674,30 @@ function esc(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function classifyImportError(e) {
+/**
+ * Классификация ошибок загрузки дашборда.
+ * v20: добавлено определение проблемы file:// протокола и отсутствия в реестре.
+ */
+function classifyImportError(e, id) {
   const msg = String((e && e.message) || e || '');
+
+  // НОВАЯ ПРОВЕРКА: дашборд не зарегистрирован в реестре
+  if (/не зарегистрирован|не найден в реестре/i.test(msg)) {
+    return {
+      title: 'Дашборд не зарегистрирован',
+      hint: `Виджет «${esc(id)}» отсутствует в js/dashboardRegistry.js. Добавьте import и запись в карту dashboardRegistry, затем обновите страницу.`
+    };
+  }
+
+  // НОВАЯ ПРОВЕРКА: file:// протокол (на случай если кто-то вернёт dynamic import)
+  if (window.location.protocol === 'file:' && /Failed to fetch|Importing a module script failed|error loading dynamically imported module|Failed to load module script|CORS/i.test(msg)) {
+    return {
+      title: 'Блокировка протокола file://',
+      hint: 'Динамический import() заблокирован браузером на протоколе file://. Используйте статический реестр (js/dashboardRegistry.js) или запустите через локальный сервер (npx serve).'
+    };
+  }
+
+  // Классические ошибки модулей
   if (/Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Failed to load module script/i.test(msg)) {
     return {
       title: 'Модуль дашборда не найден',
@@ -9617,7 +9730,6 @@ export const WidgetsV2View = {
   _retryHandler: null,
   _lastParams: null,
   _lastState: null,
-
   render: (state, params) => {
     const all = state.widgetsManifest;
     const entries = V2_DASHBOARDS
@@ -9625,11 +9737,9 @@ export const WidgetsV2View = {
       .filter(d => Boolean(d.widget));
     const config = state.config.widgets;
     const activeId = params?.id || entries[0]?.id;
-
     if (!entries.find(d => d.id === activeId)) {
       return `<div class="card" style="padding:40px; color: var(--text-primary);">Виджет не найден</div>`;
     }
-
     const href = (entry) => {
       const sp = new URLSearchParams();
       sp.set('id', entry.id);
@@ -9639,7 +9749,6 @@ export const WidgetsV2View = {
       });
       return `#/widgets-v2?${sp.toString()}`;
     };
-
     const navItem = (entry) => {
       const widget = entry.widget;
       const isActive = widget.id === activeId;
@@ -9651,14 +9760,13 @@ export const WidgetsV2View = {
         on = v === true || String(v) === 'true';
       }
       return `
-<a href="${href(entry)}" class="v2-nav-item ${isActive ? 'active' : ''}">
-<div class="d-flex align-center gap-sm">
-<span class="v2-dot ${on ? 'v2-dot-on' : ''}"></span>
-<span>${esc(widget.title)}</span>
-</div>
-</a>`;
+        <a href="${href(entry)}" class="v2-nav-item ${isActive ? 'active' : ''}">
+          <div class="d-flex align-center gap-sm">
+            <span class="v2-dot ${on ? 'v2-dot-on' : ''}"></span>
+            <span>${esc(widget.title)}</span>
+          </div>
+        </a>`;
     };
-
     const used = new Set();
     let nav = '';
     GROUPS.forEach(group => {
@@ -9666,33 +9774,31 @@ export const WidgetsV2View = {
       if (!list.length) return;
       list.forEach(e => used.add(e.id));
       nav += `
-<div class="v2-nav-group">
-<div class="v2-nav-group-title">${esc(group.label)} <em>${list.length}</em></div>
-<div class="v2-nav-group-items">${list.map(navItem).join('')}</div>
-</div>`;
+        <div class="v2-nav-group">
+          <div class="v2-nav-group-title">${esc(group.label)} <em>${list.length}</em></div>
+          <div class="v2-nav-group-items">${list.map(navItem).join('')}</div>
+        </div>`;
     });
     const rest = entries.filter(e => !used.has(e.id));
     if (rest.length) {
       nav += `
-<div class="v2-nav-group">
-<div class="v2-nav-group-title">Прочее <em>${rest.length}</em></div>
-<div class="v2-nav-group-items">${rest.map(navItem).join('')}</div>
-</div>`;
+        <div class="v2-nav-group">
+          <div class="v2-nav-group-title">Прочее <em>${rest.length}</em></div>
+          <div class="v2-nav-group-items">${rest.map(navItem).join('')}</div>
+        </div>`;
     }
-
     return `
-<div class="v2-layout">
-<aside class="v2-sidebar card">
-<div class="v2-side-head"><span class="v2-side-title">ВИДЖЕТЫ</span><span class="v2-beta">BETA</span></div>
-<nav class="v2-nav-list">${nav}</nav>
-<div class="v2-legend"><b>Зелёная точка</b> — виджет сейчас включён и виден на стриме. Экраны сцен — фон трансляции, они всегда на экране.</div>
-</aside>
-<section class="v2-main-area" id="v2-dynamic-content">
-<div class="v2-skeleton"><div class="v2-sk" style="height:44%;"></div><div class="v2-sk" style="flex:1;"></div></div>
-</section>
-</div>`;
+      <div class="v2-layout">
+        <aside class="v2-sidebar card">
+          <div class="v2-side-head"><span class="v2-side-title">ВИДЖЕТЫ</span><span class="v2-beta">BETA</span></div>
+          <nav class="v2-nav-list">${nav}</nav>
+          <div class="v2-legend"><b>Зелёная точка</b> — виджет сейчас включён и виден на стриме. Экраны сцен — фон трансляции, они всегда на экране.</div>
+        </aside>
+        <section class="v2-main-area" id="v2-dynamic-content">
+          <div class="v2-skeleton"><div class="v2-sk" style="height:44%;"></div><div class="v2-sk" style="flex:1;"></div></div>
+        </section>
+      </div>`;
   },
-
   onParamsChange: (params, state) => {
     const id = params?.id || 'player';
     if (WidgetsV2View._widgetId && id !== WidgetsV2View._widgetId) return false;
@@ -9703,20 +9809,19 @@ export const WidgetsV2View = {
     }
     return false;
   },
-
   _showError: (area, id, error) => {
-    const info = classifyImportError(error);
+    const info = classifyImportError(error, id);
     const message = String((error && error.stack) || (error && error.message) || error || 'Неизвестная ошибка');
     area.innerHTML = `
-<div class="card v2-err">
-<div class="v2-err-title">${esc(info.title)}</div>
-<div class="v2-err-path">widgets/${esc(id)}/dashboard/Dashboard.js</div>
-<div class="v2-err-hint">${esc(info.hint)}</div>
-<pre class="v2-err-msg">${esc(message)}</pre>
-<div class="d-flex gap-sm">
-<button class="btn btn-primary" id="v2-retry-btn">Повторить загрузку</button>
-</div>
-</div>`;
+      <div class="card v2-err">
+        <div class="v2-err-title">${esc(info.title)}</div>
+        <div class="v2-err-path">widgets/${esc(id)}/dashboard/Dashboard.js</div>
+        <div class="v2-err-hint">${esc(info.hint)}</div>
+        <pre class="v2-err-msg">${esc(message)}</pre>
+        <div class="d-flex gap-sm">
+          <button class="btn btn-primary" id="v2-retry-btn">Повторить загрузку</button>
+        </div>
+      </div>`;
     const btn = document.getElementById('v2-retry-btn');
     if (WidgetsV2View._retryHandler && btn) btn.removeEventListener('click', WidgetsV2View._retryHandler);
     WidgetsV2View._retryHandler = () => {
@@ -9727,7 +9832,6 @@ export const WidgetsV2View = {
     };
     if (btn) btn.addEventListener('click', WidgetsV2View._retryHandler);
   },
-
   mount: async (params, state) => {
     const token = ++WidgetsV2View._token;
     const id = params?.id || 'player';
@@ -9736,20 +9840,34 @@ export const WidgetsV2View = {
     const area = document.getElementById('v2-dynamic-content');
     if (!area) return;
 
+    // Проверяем регистрацию в v2Registry
     if (!V2_DASHBOARDS.some(d => d.id === id)) {
       WidgetsV2View._showError(area, id, new Error(`Дашборд "${id}" не подключён к реестру data/v2Registry.js.`));
       return;
     }
 
+    // === СТАТИЧЕСКИЙ РЕЕСТР вместо dynamic import ===
+    // getDashboardModule() возвращает модуль синхронно из предзагруженного реестра.
+    // Это гарантирует работу через file:// (Electron) без CORS-ошибок.
     let mod;
     try {
-      mod = await import(`../../widgets/${id}/dashboard/Dashboard.js`);
+      mod = getDashboardModule(id);
+      if (!mod) {
+        const registered = getRegisteredIds().join(', ');
+        throw new Error(
+          `Дашборд "${id}" не зарегистрирован в js/dashboardRegistry.js.\n` +
+          `Зарегистрированные id: ${registered}\n` +
+          `Добавьте import и запись в карту dashboardRegistry.`
+        );
+      }
+      console.log(`[V2] Дашборд "${id}" получен из статического реестра`);
     } catch (e) {
-      console.error(`[V2] Импорт дашборда "${id}" провален:`, e);
+      console.error(`[V2] Загрузка дашборда "${id}" провалена:`, e);
       if (token !== WidgetsV2View._token) return;
       WidgetsV2View._showError(area, id, e);
       return;
     }
+
     if (token !== WidgetsV2View._token) return;
 
     const dash = resolveDashboard(mod);
@@ -9757,13 +9875,14 @@ export const WidgetsV2View = {
       const keys = Object.keys(mod || {}).join(', ') || 'модуль без экспортов';
       console.error(`[V2] "${id}": нет render(). Экспорты: ${keys}`, mod);
       WidgetsV2View._showError(area, id, new Error(
-        `Модуль загружен, но не отдаёт render().
-Найденные экспорты: ${keys}
-Сохрани файл widgets/${id}/dashboard/Dashboard.js целиком — он должен содержать export default { render, preload, mount, onParamsChange, unmount }.`
+        `Модуль загружен, но не отдаёт render().\n` +
+        `Найденные экспорты: ${keys}\n` +
+        `Сохрани файл widgets/${id}/dashboard/Dashboard.js целиком — он должен содержать export default { render, preload, mount, onParamsChange, unmount }.`
       ));
       return;
     }
 
+    // preload (загрузка CSS дашборда) — оставляем async для совместимости
     if (typeof dash.preload === 'function') {
       try {
         const ok = await dash.preload();
@@ -9772,6 +9891,7 @@ export const WidgetsV2View = {
         console.warn(`[V2] preload "${id}" упал, рендерю без ожидания:`, e);
       }
     }
+
     if (token !== WidgetsV2View._token) return;
 
     try {
@@ -9781,7 +9901,7 @@ export const WidgetsV2View = {
       const rootEl = area.firstElementChild;
       if (rootEl) rootEl.classList.add('v2-fade');
       if (typeof dash.mount === 'function') dash.mount(params, state);
-      console.log(`[V2] дашборд ${id} смонтирован`);
+      console.log(`[V2] дашборд ${id} смонтирован (статический реестр)`);
     } catch (e) {
       console.error(`[V2] Рендер дашборда "${id}" провален:`, e);
       try { if (dash.unmount) dash.unmount(); } catch (e2) {}
@@ -9790,7 +9910,6 @@ export const WidgetsV2View = {
       WidgetsV2View._showError(area, id, e);
     }
   },
-
   unmount: () => {
     WidgetsV2View._token++;
     const btn = document.getElementById('v2-retry-btn');
@@ -25099,7 +25218,9 @@ export const MediaLibrary = {
 
 --- START OF FILE widgets/media/script.js ---
 
-/* ФАЙЛ: widgets/media/script.js — v5 (WidgetCore + свои карточки из config.custom + !media + телеметрия) */
+/* ФАЙЛ: widgets/media/script.js — v6 (!media работает независимо от TMI-лидерства:
+команды приходят по WS-шине CHAT_COMMAND, пишет конфиг один назначенный экземпляр;
+поиск по ID, названию и ссылке YouTube; телеметрия последней команды для дашборда) */
 import { WidgetCore } from '../shared/WidgetCore.js';
 import { MediaLibrary } from './media-db.js';
 import { icons } from '../../js/utils/icons.js';
@@ -25114,214 +25235,266 @@ const DEFAULTS = { isActive: false, libId: '', ytLink: '', autoColor: true, acce
 
 function isTrue(v) { return v === true || String(v) === 'true'; }
 function normalizeHex(value, fallback) {
-  let h = String(value || '').trim();
-  if (!h) return fallback;
-  if (!h.startsWith('#')) h = '#' + h;
-  if (/^#[0-9a-f]{3}$/i.test(h)) h = '#' + h.slice(1).split('').map(c => c + c).join('');
-  return /^#[0-9a-f]{6}$/i.test(h) ? h : fallback;
+let h = String(value || '').trim();
+if (!h) return fallback;
+if (!h.startsWith('#')) h = '#' + h;
+if (/^#[0-9a-f]{3}$/i.test(h)) h = '#' + h.slice(1).split('').map(c => c + c).join('');
+return /^#[0-9a-f]{6}$/i.test(h) ? h : fallback;
 }
 function youTubeId(input) {
-  const s = String(input || '').trim();
-  if (!s) return null;
-  const m = s.match(/(?:youtu\.be\/|v=|embed\/|shorts\/|live\/|v\/)([\w-]{11})/);
-  if (m) return m[1];
-  if (/^[\w-]{11}$/.test(s)) return s;
-  return null;
+const s = String(input || '').trim();
+if (!s) return null;
+const m = s.match(/(?:youtu\.be\/|v=|embed\/|shorts\/|live\/|v\/)([\w-]{11})/);
+if (m) return m[1];
+if (/^[\w-]{11}$/.test(s)) return s;
+return null;
 }
 function resolveAsset(path) {
-  const s = String(path || '').trim();
-  if (!s) return '';
-  if (/^(https?:|data:|blob:)/i.test(s)) return s;
-  const clean = s.replace(/^\/+/, '');
-  try { return new URL('../../' + clean, document.baseURI).href; }
-  catch (e) { return '../../' + clean; }
+const s = String(path || '').trim();
+if (!s) return '';
+if (/^(https?:|data:|blob:)/i.test(s)) return s;
+const clean = s.replace(/^\/+/, '');
+try { return new URL('../../' + clean, document.baseURI).href; }
+catch (e) { return '../../' + clean; }
 }
 function buildLibrary(custom) {
-  const map = { ...MediaLibrary };
-  (Array.isArray(custom) ? custom : []).forEach(c => {
-    const id = String(c && c.id || '').toLowerCase();
-    if (!id || MediaLibrary[id]) return;
-    map[id] = {
-      title: String(c.title || id), cover: String(c.cover || ''),
-      themeColor: normalizeHex(c.themeColor, '#ff4d85'),
-      type: c.type === 'series' ? 'series' : 'game',
-      meta: Array.isArray(c.meta) ? c.meta.slice(0, 3).map(String) : []
-    };
-  });
-  return map;
+const map = { ...MediaLibrary };
+(Array.isArray(custom) ? custom : []).forEach(c => {
+const id = String(c && c.id || '').toLowerCase();
+if (!id || MediaLibrary[id]) return;
+map[id] = {
+title: String(c.title || id), cover: String(c.cover || ''),
+themeColor: normalizeHex(c.themeColor, '#ff4d85'),
+type: c.type === 'series' ? 'series' : 'game',
+meta: Array.isArray(c.meta) ? c.meta.slice(0, 3).map(String) : []
+};
+});
+return map;
 }
 function normalize(raw) {
-  const c = { ...DEFAULTS, ...(raw || {}) };
-  return {
-    isActive: c.isActive === undefined ? DEFAULTS.isActive : isTrue(c.isActive),
-    libId: String(c.libId || '').trim().toLowerCase(),
-    ytLink: String(c.ytLink || '').trim(),
-    autoColor: c.autoColor === undefined ? true : isTrue(c.autoColor),
-    accentColor: normalizeHex(c.accentColor, DEFAULTS.accentColor),
-    badgeText: String(c.badgeText || '').trim().slice(0, 40)
-  };
+const c = { ...DEFAULTS, ...(raw || {}) };
+return {
+isActive: c.isActive === undefined ? DEFAULTS.isActive : isTrue(c.isActive),
+libId: String(c.libId || '').trim().toLowerCase(),
+ytLink: String(c.ytLink || '').trim(),
+autoColor: c.autoColor === undefined ? true : isTrue(c.autoColor),
+accentColor: normalizeHex(c.accentColor, DEFAULTS.accentColor),
+badgeText: String(c.badgeText || '').trim().slice(0, 40)
+};
 }
+
 const Dbg = {
-  el: null,
-  init() { if (!DEBUG) return; this.el = document.createElement('div'); this.el.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99999;padding:8px 12px;border-radius:10px;background:rgba(6,7,10,.92);border:1px solid #ff4d85;color:#ff4d85;font:700 12px/1.5 monospace;pointer-events:none;max-width:640px;'; document.body.appendChild(this.el); this.set('загрузка…'); },
-  set(t) { if (this.el) this.el.textContent = `MEDIA ${SOURCE} · ${t}`; }
+el: null,
+init() { if (!DEBUG) return; this.el = document.createElement('div'); this.el.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99999;padding:8px 12px;border-radius:10px;background:rgba(6,7,10,.92);border:1px solid #ff4d85;color:#ff4d85;font:700 12px/1.5 monospace;pointer-events:none;max-width:640px;'; document.body.appendChild(this.el); this.set('загрузка…'); },
+set(t) { if (this.el) this.el.textContent = `MEDIA ${SOURCE} · ${t}`; }
 };
+
 const AppMedia = {
-  container: document.getElementById('media-info-container'),
-  posterBreakout: document.querySelector('.mi-poster-breakout'),
-  coverEl: document.getElementById('mi-cover'),
-  noMediaEl: document.getElementById('mi-no-media'),
-  noIconSlot: document.getElementById('mi-no-icon-slot'),
-  ytPlayEl: document.getElementById('mi-yt-play'),
-  typeBadgeEl: document.getElementById('mi-type-badge'),
-  titleWrapper: document.getElementById('mi-title-wrapper'),
-  titleEl: document.getElementById('mi-title'),
-  metaRowEl: document.getElementById('mi-meta-row'),
-  config: normalize({}), library: buildLibrary([]), current: null,
-  _sig: null, _token: 0, _marqueeTimer: null, _lastReport: 0, _reportTimer: null,
-  init() {
-    try {
-      if (this.ytPlayEl) this.ytPlayEl.innerHTML = icons.play();
-      if (this.noIconSlot) this.noIconSlot.innerHTML = icons.noSignal();
-      window.addEventListener('resize', () => { clearTimeout(this._marqueeTimer); this._marqueeTimer = setTimeout(() => this.checkMarquee(), 200); });
-      console.log(`[Media] v5 запущен (${SOURCE}): WidgetCore + свои карточки + !media`);
-    } catch (e) { console.error('[Media] init:', e); }
-  },
-  applyConfig(raw) {
-    if (!this.container) return;
-    this.config = normalize(raw);
-    this.library = buildLibrary(raw && raw.custom);
-    if (!this.config.isActive) { this.hide(); this.current = null; this._sig = null; this._token++; this.report(); this.debug(); return; }
-    const sig = JSON.stringify([this.config.libId, this.config.ytLink, this.config.autoColor, this.config.accentColor, this.config.badgeText, Object.keys(this.library).length]);
-    if (sig !== this._sig) { this._sig = sig; this.set(); }
-    else { this.container.classList.remove('hidden'); this.report(); }
-    this.debug();
-  },
-  async set() {
-    const token = ++this._token;
-    if (!this.container) { this.hide(); return; }
-    let data = null, kind = 'none', libId = '', ytId = '';
-    const vid = youTubeId(this.config.ytLink);
-    if (vid) {
-      ytId = vid; kind = 'youtube';
-      const yt = await this.fetchFromYouTube(vid);
-      if (token !== this._token) return;
-      data = yt || { title: 'YouTube Video', cover: 'generated', themeColor: '#FF0000', type: 'youtube', meta: ['Видео загружается…'] };
-    } else if (this.config.libId) {
-      libId = this.config.libId;
-      const entry = this.library[libId];
-      if (entry) { kind = entry.type === 'series' ? 'series' : 'game'; data = entry; }
-      else { kind = 'game'; data = { title: libId.toUpperCase(), cover: 'generated', themeColor: '#ff007f', type: 'game', meta: ['Нет в библиотеке'] }; }
-    }
-    if (token !== this._token) return;
-    if (!data) { this.hide(); this.current = null; this.report(); this.debug(); return; }
-    const applied = this.render(data);
-    this.current = { kind, libId, ytId, title: String(data.title || ''), meta: Array.isArray(data.meta) ? data.meta.filter(Boolean).join(' · ') : '', badge: applied.badge, color: applied.color };
-    this.container.classList.remove('hidden');
-    this.container.classList.remove('pop-anim'); void this.container.offsetWidth; this.container.classList.add('pop-anim');
-    clearTimeout(this._marqueeTimer); this._marqueeTimer = setTimeout(() => this.checkMarquee(), 100);
-    this.report(); this.debug();
-  },
-  checkMarquee() {
-    if (!this.titleEl || !this.titleWrapper) return;
-    if (this.titleEl.scrollWidth > this.titleWrapper.clientWidth + 5) this.titleEl.classList.add('marquee-active');
-    else this.titleEl.classList.remove('marquee-active');
-  },
-  async fetchFromYouTube(videoId) {
-    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, OEMBED_TIMEOUT) : null;
-    try {
-      const res = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`, ctrl ? { signal: ctrl.signal } : {});
-      if (res.ok) { const d = await res.json(); return { title: d.title, cover: d.thumbnail_url, themeColor: '#FF0000', type: 'youtube', meta: [d.author_name] }; }
-    } catch (e) { console.warn('[Media] oEmbed недоступен:', e && e.message); }
-    finally { if (timer) clearTimeout(timer); }
-    return null;
-  },
-  generateGradientPlaceholder(title) {
-    const text = String(title || '??');
-    let hash = 0; for (let i = 0; i < text.length; i++) hash = text.charCodeAt(i) + ((hash << 5) - hash);
-    const h1 = Math.abs(hash % 360), h2 = (h1 + 40) % 360;
-    this.posterBreakout.style.background = `linear-gradient(135deg, hsl(${h1}, 80%, 50%), hsl(${h2}, 80%, 40%))`;
-    let initials = text.substring(0, 2).toUpperCase();
-    const w = text.split(' ').filter(Boolean); if (w.length > 1) initials = (w[0][0] + w[1][0]).toUpperCase();
-    this.noMediaEl.innerHTML = `<div class="mi-generated-initials">${initials}</div>`;
-    this.noMediaEl.style.display = 'flex'; this.noMediaEl.style.background = 'transparent';
-  },
-  render(data) {
-    const color = this.config.autoColor ? (data.themeColor || '#ff007f') : normalizeHex(this.config.accentColor, data.themeColor || '#ff007f');
-    this.container.style.setProperty('--media-color', color);
-    this.container.style.setProperty('--media-glow', `${color}33`);
-    const autoBadge = data.type === 'youtube' ? 'РЕАКЦИЯ НА ВИДЕО' : (data.type === 'series' ? 'СЕЙЧАС СМОТРИМ' : 'СЕЙЧАС ИГРАЕМ');
-    const badge = this.config.badgeText || autoBadge;
-    if (data.type === 'youtube') { this.container.classList.add('is-youtube'); this.ytPlayEl.style.display = (data.cover && data.cover !== 'generated') ? 'flex' : 'none'; }
-    else { this.container.classList.remove('is-youtube'); this.ytPlayEl.style.display = 'none'; }
-    this.typeBadgeEl.innerText = badge;
-    this.titleEl.innerText = data.title || 'Неизвестно';
-    this.titleEl.classList.remove('marquee-active');
-    this.posterBreakout.style.background = '';
-    if (data.cover === 'generated') { this.coverEl.src = ''; this.coverEl.classList.add('hidden'); this.generateGradientPlaceholder(data.title); }
-    else if (data.cover && String(data.cover).trim() !== '') {
-      const url = resolveAsset(data.cover);
-      this.coverEl.onerror = () => { this.coverEl.classList.add('hidden'); this.generateGradientPlaceholder(data.title); };
-      this.coverEl.src = url; this.coverEl.classList.remove('hidden'); this.noMediaEl.style.display = 'none';
-    } else {
-      this.coverEl.src = ''; this.coverEl.classList.add('hidden');
-      this.noMediaEl.innerHTML = `<div id="mi-no-icon-slot">${icons.noSignal()}</div><div class="mi-no-text">NO SIGNAL</div>`;
-      this.noMediaEl.style.display = 'flex'; this.noMediaEl.style.background = 'linear-gradient(135deg, #1a1a24, #0a0a0f)';
-    }
-    this.metaRowEl.innerHTML = '';
-    if (Array.isArray(data.meta)) data.meta.forEach(t => { if (t) { const s = document.createElement('span'); s.className = 'mi-meta-item'; s.innerText = t; this.metaRowEl.appendChild(s); } });
-    return { color, badge };
-  },
-  hide() { if (this.container) this.container.classList.add('hidden'); },
-  report(force) {
-    const now = Date.now();
-    if (!force && now - this._lastReport < 300) { if (this._reportTimer) return; this._reportTimer = setTimeout(() => { this._reportTimer = null; this.report(true); }, 320); return; }
-    this._lastReport = now;
-    const cur = this.current;
-    WidgetCore.sendAction('MEDIA_STATE', {
-      source: SOURCE, active: this.config.isActive, kind: cur ? cur.kind : 'none',
-      libId: cur ? cur.libId : (this.config.libId || ''), ytId: cur ? cur.ytId : '',
-      title: cur ? cur.title : '', meta: cur ? cur.meta : '', badge: cur ? cur.badge : '', color: cur ? cur.color : '',
-      master: WidgetCore.isMaster, ts: now
-    });
-    this.debug();
-  },
-  debug() { if (!DEBUG) return; const cur = this.current; Dbg.set(`active=${this.config.isActive} kind=${cur ? cur.kind : '—'} lib=${this.config.libId || '—'} yt=${cur && cur.ytId ? cur.ytId : '—'} master=${WidgetCore.isMaster}`); },
-  handleAction(action) { if (action === 'MEDIA_REQUEST_STATE') this.report(true); },
-  handleChat(cmd, args) {
-    if (cmd !== '!media') return;
-    if (!WidgetCore.isMaster) return;
-    const conf = { ...(WidgetCore.globalConfig?.widgets?.media || {}) };
-    const arg = (args[0] || '').toLowerCase();
-    let patch = null;
-    if (!arg || arg === 'toggle') { const cur = conf.isActive === undefined ? false : isTrue(conf.isActive); patch = { isActive: !cur }; }
-    else if (arg === 'on' || arg === 'show') patch = { isActive: true };
-    else if (arg === 'off' || arg === 'hide') patch = { isActive: false };
-    else {
-      const raw = (args || []).join(' ').trim();
-      const vid = youTubeId(raw);
-      if (vid) patch = { ytLink: raw, isActive: true };
-      else if (this.library[arg]) patch = { libId: arg, ytLink: '', isActive: true };
-      else console.warn(`[Media] !media: «${arg}» не найден.`);
-    }
-    if (patch) { WidgetCore.updateWidgetConfig('media', patch); console.log(`[Media:${SOURCE}] !media применена:`, patch); }
-  }
+container: document.getElementById('media-info-container'),
+posterBreakout: document.querySelector('.mi-poster-breakout'),
+coverEl: document.getElementById('mi-cover'),
+noMediaEl: document.getElementById('mi-no-media'),
+noIconSlot: document.getElementById('mi-no-icon-slot'),
+ytPlayEl: document.getElementById('mi-yt-play'),
+typeBadgeEl: document.getElementById('mi-type-badge'),
+titleWrapper: document.getElementById('mi-title-wrapper'),
+titleEl: document.getElementById('mi-title'),
+metaRowEl: document.getElementById('mi-meta-row'),
+config: normalize({}), library: buildLibrary([]), current: null,
+lastCommand: null,
+seenCmd: new Set(),
+_sig: null, _token: 0, _marqueeTimer: null, _lastReport: 0, _reportTimer: null,
+
+init() {
+try {
+if (this.ytPlayEl) this.ytPlayEl.innerHTML = icons.play();
+if (this.noIconSlot) this.noIconSlot.innerHTML = icons.noSignal();
+window.addEventListener('resize', () => { clearTimeout(this._marqueeTimer); this._marqueeTimer = setTimeout(() => this.checkMarquee(), 200); });
+console.log(`[Media] v6 запущен (${SOURCE}): команды чата по WS-шине + поиск по названию`);
+} catch (e) { console.error('[Media] init:', e); }
+},
+
+applyConfig(raw) {
+if (!this.container) return;
+this.config = normalize(raw);
+this.library = buildLibrary(raw && raw.custom);
+if (!this.config.isActive) { this.hide(); this.current = null; this._sig = null; this._token++; this.report(); this.debug(); return; }
+const sig = JSON.stringify([this.config.libId, this.config.ytLink, this.config.autoColor, this.config.accentColor, this.config.badgeText, Object.keys(this.library).length]);
+if (sig !== this._sig) { this._sig = sig; this.set(); }
+else { this.container.classList.remove('hidden'); this.report(); }
+this.debug();
+},
+
+async set() {
+const token = ++this._token;
+if (!this.container) { this.hide(); return; }
+let data = null, kind = 'none', libId = '', ytId = '';
+const vid = youTubeId(this.config.ytLink);
+if (vid) {
+ytId = vid; kind = 'youtube';
+const yt = await this.fetchFromYouTube(vid);
+if (token !== this._token) return;
+data = yt || { title: 'YouTube Video', cover: 'generated', themeColor: '#FF0000', type: 'youtube', meta: ['Видео загружается…'] };
+} else if (this.config.libId) {
+libId = this.config.libId;
+const entry = this.library[libId];
+if (entry) { kind = entry.type === 'series' ? 'series' : 'game'; data = entry; }
+else { kind = 'game'; data = { title: libId.toUpperCase(), cover: 'generated', themeColor: '#ff007f', type: 'game', meta: ['Нет в библиотеке'] }; }
+}
+if (token !== this._token) return;
+if (!data) { this.hide(); this.current = null; this.report(); this.debug(); return; }
+const applied = this.render(data);
+this.current = { kind, libId, ytId, title: String(data.title || ''), meta: Array.isArray(data.meta) ? data.meta.filter(Boolean).join(' · ') : '', badge: applied.badge, color: applied.color };
+this.container.classList.remove('hidden');
+this.container.classList.remove('pop-anim'); void this.container.offsetWidth; this.container.classList.add('pop-anim');
+clearTimeout(this._marqueeTimer); this._marqueeTimer = setTimeout(() => this.checkMarquee(), 100);
+this.report(); this.debug();
+},
+
+checkMarquee() {
+if (!this.titleEl || !this.titleWrapper) return;
+if (this.titleEl.scrollWidth > this.titleWrapper.clientWidth + 5) this.titleEl.classList.add('marquee-active');
+else this.titleEl.classList.remove('marquee-active');
+},
+
+async fetchFromYouTube(videoId) {
+const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, OEMBED_TIMEOUT) : null;
+try {
+const res = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`, ctrl ? { signal: ctrl.signal } : {});
+if (res.ok) { const d = await res.json(); return { title: d.title, cover: d.thumbnail_url, themeColor: '#FF0000', type: 'youtube', meta: [d.author_name] }; }
+} catch (e) { console.warn('[Media] oEmbed недоступен:', e && e.message); }
+finally { if (timer) clearTimeout(timer); }
+return null;
+},
+
+generateGradientPlaceholder(title) {
+const text = String(title || '??');
+let hash = 0; for (let i = 0; i < text.length; i++) hash = text.charCodeAt(i) + ((hash << 5) - hash);
+const h1 = Math.abs(hash % 360), h2 = (h1 + 40) % 360;
+this.posterBreakout.style.background = `linear-gradient(135deg, hsl(${h1}, 80%, 50%), hsl(${h2}, 80%, 40%))`;
+let initials = text.substring(0, 2).toUpperCase();
+const w = text.split(' ').filter(Boolean); if (w.length > 1) initials = (w[0][0] + w[1][0]).toUpperCase();
+this.noMediaEl.innerHTML = `<div class="mi-generated-initials">${initials}</div>`;
+this.noMediaEl.style.display = 'flex'; this.noMediaEl.style.background = 'transparent';
+},
+
+render(data) {
+const color = this.config.autoColor ? (data.themeColor || '#ff007f') : normalizeHex(this.config.accentColor, data.themeColor || '#ff007f');
+this.container.style.setProperty('--media-color', color);
+this.container.style.setProperty('--media-glow', `${color}33`);
+const autoBadge = data.type === 'youtube' ? 'РЕАКЦИЯ НА ВИДЕО' : (data.type === 'series' ? 'СЕЙЧАС СМОТРИМ' : 'СЕЙЧАС ИГРАЕМ');
+const badge = this.config.badgeText || autoBadge;
+if (data.type === 'youtube') { this.container.classList.add('is-youtube'); this.ytPlayEl.style.display = (data.cover && data.cover !== 'generated') ? 'flex' : 'none'; }
+else { this.container.classList.remove('is-youtube'); this.ytPlayEl.style.display = 'none'; }
+this.typeBadgeEl.innerText = badge;
+this.titleEl.innerText = data.title || 'Неизвестно';
+this.titleEl.classList.remove('marquee-active');
+this.posterBreakout.style.background = '';
+if (data.cover === 'generated') { this.coverEl.src = ''; this.coverEl.classList.add('hidden'); this.generateGradientPlaceholder(data.title); }
+else if (data.cover && String(data.cover).trim() !== '') {
+const url = resolveAsset(data.cover);
+this.coverEl.onerror = () => { this.coverEl.classList.add('hidden'); this.generateGradientPlaceholder(data.title); };
+this.coverEl.src = url; this.coverEl.classList.remove('hidden'); this.noMediaEl.style.display = 'none';
+} else {
+this.coverEl.src = ''; this.coverEl.classList.add('hidden');
+this.noMediaEl.innerHTML = `<div id="mi-no-icon-slot">${icons.noSignal()}</div><div class="mi-no-text">NO SIGNAL</div>`;
+this.noMediaEl.style.display = 'flex'; this.noMediaEl.style.background = 'linear-gradient(135deg, #1a1a24, #0a0a0f)';
+}
+this.metaRowEl.innerHTML = '';
+if (Array.isArray(data.meta)) data.meta.forEach(t => { if (t) { const s = document.createElement('span'); s.className = 'mi-meta-item'; s.innerText = t; this.metaRowEl.appendChild(s); } });
+return { color, badge };
+},
+
+hide() { if (this.container) this.container.classList.add('hidden'); },
+
+report(force) {
+const now = Date.now();
+if (!force && now - this._lastReport < 300) { if (this._reportTimer) return; this._reportTimer = setTimeout(() => { this._reportTimer = null; this.report(true); }, 320); return; }
+this._lastReport = now;
+const cur = this.current;
+WidgetCore.sendAction('MEDIA_STATE', {
+source: SOURCE, active: this.config.isActive, kind: cur ? cur.kind : 'none',
+libId: cur ? cur.libId : (this.config.libId || ''), ytId: cur ? cur.ytId : '',
+title: cur ? cur.title : '', meta: cur ? cur.meta : '', badge: cur ? cur.badge : '', color: cur ? cur.color : '',
+lastCommand: this.lastCommand,
+master: WidgetCore.isMaster, ts: now
+});
+this.debug();
+},
+
+debug() { if (!DEBUG) return; const cur = this.current; Dbg.set(`active=${this.config.isActive} kind=${cur ? cur.kind : '—'} lib=${this.config.libId || '—'} yt=${cur && cur.ytId ? cur.ytId : '—'} master=${WidgetCore.isMaster} writer=${WidgetCore.canWriteConfig('media')}`); },
+
+handleAction(action) { if (action === 'MEDIA_REQUEST_STATE') this.report(true); },
+
+/** Поиск цели команды: ссылка YouTube → ID → точное название (регистр не важен). */
+resolveTarget(raw) {
+const s = String(raw || '').trim();
+if (!s) return null;
+const vid = youTubeId(s);
+if (vid) return { patch: { ytLink: s, isActive: true }, label: `YouTube · ${vid}` };
+const id = s.toLowerCase();
+if (this.library[id]) return { patch: { libId: id, ytLink: '', isActive: true }, label: this.library[id].title };
+const hit = Object.entries(this.library).find(([, e]) => String(e.title || '').toLowerCase() === id);
+if (hit) return { patch: { libId: hit[0], ytLink: '', isActive: true }, label: hit[1].title };
+return null;
+},
+
+handleChat(cmd, args, tags, message, meta) {
+if (cmd !== '!media') return;
+// Дедуп: команда приходит и по локальному TMI, и по шине (bus/WS) — обрабатываем один раз.
+const cmdId = (meta && meta.cmdId) || `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+if (this.seenCmd.has(cmdId)) return;
+this.seenCmd.add(cmdId);
+if (this.seenCmd.size > 200) this.seenCmd.clear();
+// Пишет конфиг ровно один экземпляр: OBS-инстанс, либо превью без OBS-инстанса.
+if (!WidgetCore.canWriteConfig('media')) return;
+
+const user = (meta && meta.user) || (tags && (tags['display-name'] || tags.username)) || 'модератор';
+const raw = (args || []).join(' ').trim();
+const arg = (args[0] || '').toLowerCase();
+const conf = { ...(WidgetCore.globalConfig?.widgets?.media || {}) };
+let patch = null, ok = true, result = '', reason = '';
+
+if (!arg || arg === 'toggle') {
+const cur = conf.isActive === undefined ? false : isTrue(conf.isActive);
+patch = { isActive: !cur };
+result = !cur ? 'карточка показана' : 'карточка скрыта';
+} else if (arg === 'on' || arg === 'show') {
+patch = { isActive: true }; result = 'карточка показана';
+} else if (arg === 'off' || arg === 'hide') {
+patch = { isActive: false }; result = 'карточка скрыта';
+} else {
+const hit = this.resolveTarget(raw);
+if (hit) { patch = hit.patch; result = `на экране: ${hit.label}`; }
+else { ok = false; reason = `«${raw}» не найдено. Нужен ID (cs2), название из библиотеки или ссылка YouTube.`; }
+}
+
+this.lastCommand = { text: '!media' + (raw ? ' ' + raw : ''), ok, result, reason, user, ts: Date.now() };
+if (patch) {
+WidgetCore.updateWidgetConfig('media', patch);
+console.log(`[Media:${SOURCE}] !media от ${user} применена:`, patch);
+} else {
+console.warn(`[Media:${SOURCE}] !media от ${user}: ${reason}`);
+}
+this.report(true);
+}
 };
+
 Dbg.init();
 window.addEventListener('error', (e) => { console.error('[Media] ошибка:', e.message); Dbg.set('ОШИБКА: ' + e.message); });
 if (!AppMedia.container) { console.error('[Media] нет #media-info-container'); Dbg.set('НЕТ КОНТЕЙНЕРА'); }
 else {
-  AppMedia.init();
-  WidgetCore.init({
-    widgetId: 'media', source: SOURCE,
-    onConfigUpdate: (config) => { if (config?.widgets?.media) AppMedia.applyConfig(config.widgets.media); },
-    onSocketOpen: () => AppMedia.report(true),
-    onWidgetAction: (action) => AppMedia.handleAction(action),
-    onTwitchCommand: (cmd, args) => AppMedia.handleChat(cmd, args)
-  });
-  setInterval(() => AppMedia.report(true), HEARTBEAT_MS);
-  setTimeout(() => AppMedia.report(true), 600);
+AppMedia.init();
+WidgetCore.init({
+widgetId: 'media', source: SOURCE,
+onConfigUpdate: (config) => { if (config?.widgets?.media) AppMedia.applyConfig(config.widgets.media); },
+onSocketOpen: () => AppMedia.report(true),
+onWidgetAction: (action) => AppMedia.handleAction(action),
+onTwitchCommand: (cmd, args, tags, message, meta) => AppMedia.handleChat(cmd, args, tags, message, meta)
+});
+setInterval(() => AppMedia.report(true), HEARTBEAT_MS);
+setTimeout(() => AppMedia.report(true), 600);
 }
 
 --- START OF FILE widgets/media/style.css ---
@@ -25394,55 +25567,64 @@ body {
 
 --- START OF FILE widgets/media/dashboard/constants.js ---
 
-/* ФАЙЛ: widgets/media/dashboard/constants.js — v7 (конфигурация дашборда media + каталог команд + лимиты своих карточек) */
+/* ФАЙЛ: widgets/media/dashboard/constants.js — v8 (команды !media: ID, название, ссылка; требование модератора) */
 import { icons } from '../../../js/utils/icons.js';
+
 export const ic = (n) => (typeof icons[n] === 'function' ? icons[n]() : '');
 export const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
 export const LIVE_TTL = 14000;
 export const CSS_VERSION = 'v7';
 export const CSS_TIMEOUT = 3000;
 export const CSS_FILES = [
-  { id: 'md-css-base', href: `widgets/media/dashboard/styles/base.css?v4` },
-  { id: 'md-css-panels', href: `widgets/media/dashboard/styles/panels.css?${CSS_VERSION}` },
-  { id: 'md-css-editor', href: `widgets/media/dashboard/styles/editor.css?v1` }
+{ id: 'md-css-base', href: `widgets/media/dashboard/styles/base.css?v4` },
+{ id: 'md-css-panels', href: `widgets/media/dashboard/styles/panels.css?${CSS_VERSION}` },
+{ id: 'md-css-editor', href: `widgets/media/dashboard/styles/editor.css?v1` }
 ];
+
 export const COMMANDS = [
-  { cmd: '!media', copy: '!media', title: 'Переключить видимость карточки (без аргумента — как on/off по очереди)' },
-  { cmd: '!media on', copy: '!media on', title: 'Показать карточку с последним выбранным медиа' },
-  { cmd: '!media off', copy: '!media off', title: 'Скрыть карточку со стрима' },
-  { cmd: '!media <id>', copy: '!media cs2', title: 'Показать медиа из библиотеки: cs2, atomic, mc… и свои карточки. ID подписан на карточках' },
-  { cmd: '!media <ссылка>', copy: '!media https://youtu.be/jNQXAC9IVRw', title: 'Реакция на видео: ссылка YouTube или ID из 11 символов. Перекрывает библиотеку' }
+{ cmd: '!media', copy: '!media', title: 'Вкл/выкл карточку по очереди. Алиас: !media toggle. Пишет модератор или стример' },
+{ cmd: '!media on', copy: '!media on', title: 'Показать карточку с последним выбранным медиа. Алиас: !media show' },
+{ cmd: '!media off', copy: '!media off', title: 'Скрыть карточку со стрима. Алиас: !media hide' },
+{ cmd: '!media <id>', copy: '!media cs2', title: 'Показать медиа по ID: cs2, atomic, mc… и свои карточки. ID подписан на карточках' },
+{ cmd: '!media <название>', copy: '!media Atomic Heart', title: 'Показать по точному названию из библиотеки — регистр не важен, пробелы можно' },
+{ cmd: '!media <ссылка>', copy: '!media https://youtu.be/jNQXAC9IVRw', title: 'Реакция на видео: ссылка YouTube или ID из 11 символов. Перекрывает библиотеку' }
 ];
+
 export const HEADER_CFG = {
-  id: 'media', title: 'Карточка активности', icon: 'eye', commands: COMMANDS, reset: true,
-  master: { key: 'isActive', label: 'ВКЛ.', default: false, title: 'Мастер-выключатель: показывать карточку на стриме', toastOn: 'Карточка показана на стриме.', toastOff: 'Карточка скрыта со стрима.' }
+id: 'media', title: 'Карточка активности', icon: 'eye', commands: COMMANDS, reset: true,
+master: { key: 'isActive', label: 'ВКЛ.', default: false, title: 'Мастер-выключатель: показывать карточку на стриме', toastOn: 'Карточка показана на стриме.', toastOff: 'Карточка скрыта со стрима.' }
 };
+
 export const STAGE_CFG = {
-  id: 'media', title: 'Карточка активности', mode: 'widget', src: 'widgets/media/index.html',
-  width: 520, height: 220, fit: 0.92, ratio: '26 / 11', maxHeight: 360, minHeight: 220,
-  requestAction: 'MEDIA_REQUEST_STATE',
-  off: { title: 'Карточка скрыта', sub: 'Виджет работает, но не показывается на стриме.', showLabel: 'Показать на экране' }
+id: 'media', title: 'Карточка активности', mode: 'widget', src: 'widgets/media/index.html',
+width: 520, height: 220, fit: 0.92, ratio: '26 / 11', maxHeight: 360, minHeight: 220,
+requestAction: 'MEDIA_REQUEST_STATE',
+off: { title: 'Карточка скрыта', sub: 'Виджет работает, но не показывается на стриме.', showLabel: 'Показать на экране' }
 };
+
 export const CUSTOM_MAX = 30;
 export const TITLE_MAX = 60;
 export const META_MAX = 24;
 export const ID_RE = /^[a-z0-9][a-z0-9_-]{1,24}$/;
 export const COVER_MAX_BYTES = 90 * 1024;
 export const ARM_MS = 3000;
+
 const TRANSLIT = { а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'h',ц:'ts',ч:'ch',ш:'sh',щ:'sch',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya' };
 export function slugify(raw) {
-  const s = String(raw || '').toLowerCase();
-  let out = '';
-  for (const ch of s) out += TRANSLIT[ch] !== undefined ? TRANSLIT[ch] : ch;
-  return out.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 25);
+const s = String(raw || '').toLowerCase();
+let out = '';
+for (const ch of s) out += TRANSLIT[ch] !== undefined ? TRANSLIT[ch] : ch;
+return out.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 25);
 }
+
 export function mediaOf(state) { return state.config.widgets.media || {}; }
 export function customOf(state) { const c = mediaOf(state).custom; return Array.isArray(c) ? c : []; }
 export function mediaActive(c) { return c.isActive === true || String(c.isActive) === 'true'; }
 export function setText(id, value) {
-  const el = document.getElementById(id);
-  const next = String(value);
-  if (el && el.textContent !== next) el.textContent = next;
+const el = document.getElementById(id);
+const next = String(value);
+if (el && el.textContent !== next) el.textContent = next;
 }
 
 --- START OF FILE widgets/media/dashboard/controls.js ---
@@ -25596,7 +25778,7 @@ export class ControlsController {
 
 --- START OF FILE widgets/media/dashboard/Dashboard.js ---
 
-/* ФАЙЛ: widgets/media/dashboard/Dashboard.js — v6 (сброс через стандартную кнопку шапки kit) */
+/* ФАЙЛ: widgets/media/dashboard/Dashboard.js — v7 (показывает результат последней команды !media из чата) */
 import { store } from '../../../js/store.js';
 import { Toast } from '../../../js/components/toast.js';
 import { setHashParams } from '../../../js/utils/hashParams.js';
@@ -25615,195 +25797,232 @@ const titleCache = new Map();
 let cssPromise = null;
 
 function loadOneCss({ id, href }) {
-  return new Promise((resolve) => {
-    const existing = document.getElementById(id);
-    if (existing) {
-      if (existing.dataset.loaded === '1') { resolve(true); return; }
-      existing.addEventListener('load', () => resolve(true), { once: true });
-      existing.addEventListener('error', () => resolve(false), { once: true });
-      return;
-    }
-    const link = document.createElement('link');
-    link.id = id; link.rel = 'stylesheet'; link.href = href; link.dataset.loaded = '0';
-    link.onload = () => { link.dataset.loaded = '1'; resolve(true); };
-    link.onerror = () => { console.error('[MediaDash:css] не загрузился:', href); link.remove(); resolve(false); };
-    document.head.appendChild(link);
-  });
+return new Promise((resolve) => {
+const existing = document.getElementById(id);
+if (existing) {
+if (existing.dataset.loaded === '1') { resolve(true); return; }
+existing.addEventListener('load', () => resolve(true), { once: true });
+existing.addEventListener('error', () => resolve(false), { once: true });
+return;
 }
+const link = document.createElement('link');
+link.id = id; link.rel = 'stylesheet'; link.href = href; link.dataset.loaded = '0';
+link.onload = () => { link.dataset.loaded = '1'; resolve(true); };
+link.onerror = () => { console.error('[MediaDash:css] не загрузился:', href); link.remove(); resolve(false); };
+document.head.appendChild(link);
+});
+}
+
 function preload() {
-  if (cssPromise) return cssPromise;
-  const t0 = performance.now();
-  const loadAll = Promise.all([preloadKit(), ...CSS_FILES.map(loadOneCss)]).then((r) => {
-    const ok = r.every(Boolean);
-    if (ok) console.log(`[MediaDash:css] стили готовы за ${Math.round(performance.now() - t0)}мс`);
-    else console.warn('[MediaDash:css] часть стилей недоступна');
-    return ok;
-  });
-  let timer = null;
-  const guard = new Promise((resolve) => { timer = setTimeout(() => { console.warn('[MediaDash:css] таймаут'); resolve(false); }, CSS_TIMEOUT); });
-  cssPromise = Promise.race([loadAll, guard]).then((ok) => { if (timer) { clearTimeout(timer); timer = null; } if (!ok) cssPromise = null; return ok; });
-  return cssPromise;
+if (cssPromise) return cssPromise;
+const t0 = performance.now();
+const loadAll = Promise.all([preloadKit(), ...CSS_FILES.map(loadOneCss)]).then((r) => {
+const ok = r.every(Boolean);
+if (ok) console.log(`[MediaDash:css] стили готовы за ${Math.round(performance.now() - t0)}мс`);
+else console.warn('[MediaDash:css] часть стилей недоступна');
+return ok;
+});
+let timer = null;
+const guard = new Promise((resolve) => { timer = setTimeout(() => { console.warn('[MediaDash:css] таймаут'); resolve(false); }, CSS_TIMEOUT); });
+cssPromise = Promise.race([loadAll, guard]).then((ok) => { if (timer) { clearTimeout(timer); timer = null; } if (!ok) cssPromise = null; return ok; });
+return cssPromise;
 }
+
 function pickLive() {
-  if (!ctx) return null;
-  const now = Date.now();
-  const { obs, preview } = ctx.live;
-  if (obs && now - obs.ts < LIVE_TTL) return obs;
-  if (preview && now - preview.ts < LIVE_TTL) return preview;
-  return null;
+if (!ctx) return null;
+const now = Date.now();
+const { obs, preview } = ctx.live;
+if (obs && now - obs.ts < LIVE_TTL) return obs;
+if (preview && now - preview.ts < LIVE_TTL) return preview;
+return null;
 }
+
 async function resolveYouTubeTitle(id) {
-  if (!id) return null;
-  if (titleCache.has(id)) return titleCache.get(id);
-  titleCache.set(id, null);
-  try {
-    const res = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${id}&format=json`);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
-    const value = { title: data.title || null, author: data.author_name || null };
-    titleCache.set(id, value);
-    if (ctx) evaluate();
-    return value;
-  } catch (e) { console.warn('[MediaDash] название видео не получено:', e && e.message); return null; }
+if (!id) return null;
+if (titleCache.has(id)) return titleCache.get(id);
+titleCache.set(id, null);
+try {
+const res = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${id}&format=json`);
+if (!res.ok) throw new Error('HTTP ' + res.status);
+const data = await res.json();
+const value = { title: data.title || null, author: data.author_name || null };
+titleCache.set(id, value);
+if (ctx) evaluate();
+return value;
+} catch (e) { console.warn('[MediaDash] название видео не получено:', e && e.message); return null; }
 }
+
 function renderStatus(state, live) {
-  const c = mediaOf(state);
-  const active = mediaActive(c);
-  const cover = document.getElementById('md-now-cover');
-  const fallback = document.getElementById('md-now-fallback');
-  const look = mediaLookup(state);
-  let title = 'Ничего не выбрано', meta = 'Выберите игру или вставьте ссылку', kind = 'none', initials = '??', coverUrl = null;
-  if (look.kind === 'youtube') {
-    const cached = titleCache.get(look.vid);
-    title = (cached && cached.title) || `YouTube · ${look.vid}`;
-    meta = (cached && cached.author) || 'Реакция на видео';
-    kind = 'youtube'; coverUrl = `https://img.youtube.com/vi/${look.vid}/mqdefault.jpg`; initials = 'YT';
-    if (!titleCache.has(look.vid)) resolveYouTubeTitle(look.vid);
-  } else if (look.entry) {
-    title = look.entry.title;
-    meta = look.entry.meta.filter(Boolean).join(' · ');
-    kind = look.entry.type; coverUrl = normalizeCover(look.entry.cover);
-    initials = String(look.entry.title || '??').substring(0, 2).toUpperCase();
-  } else if (c.libId) { title = String(c.libId).toUpperCase(); meta = 'Нет в библиотеке — будет заглушка'; kind = 'game'; }
-  if (live) { if (live.title) title = live.title; if (live.meta) meta = live.meta; if (live.kind && KIND_LABELS[live.kind]) kind = live.kind; }
-  setText('md-now-title', title);
-  setText('md-now-meta', meta || '—');
-  setText('md-now-source', active ? (KIND_LABELS[kind] || '—') : 'СКРЫТА');
-  setText('md-now-live', live ? (live.source === 'obs' ? 'OBS STUDIO' : 'ПРЕВЬЮ') : 'НЕТ СИГНАЛА');
-  if (fallback) fallback.textContent = initials;
-  if (cover) {
-    const key = coverUrl || '';
-    if (cover.dataset.src !== key) { cover.dataset.src = key; if (key) { cover.classList.remove('is-broken'); cover.src = key; } else { cover.removeAttribute('src'); cover.classList.add('is-broken'); } }
-  }
-  const strip = document.getElementById('md-now');
-  if (strip) strip.classList.toggle('is-off', !active);
+const c = mediaOf(state);
+const active = mediaActive(c);
+const cover = document.getElementById('md-now-cover');
+const fallback = document.getElementById('md-now-fallback');
+const look = mediaLookup(state);
+let title = 'Ничего не выбрано', meta = 'Выберите игру или вставьте ссылку', kind = 'none', initials = '??', coverUrl = null;
+if (look.kind === 'youtube') {
+const cached = titleCache.get(look.vid);
+title = (cached && cached.title) || `YouTube · ${look.vid}`;
+meta = (cached && cached.author) || 'Реакция на видео';
+kind = 'youtube'; coverUrl = `https://img.youtube.com/vi/${look.vid}/mqdefault.jpg`; initials = 'YT';
+if (!titleCache.has(look.vid)) resolveYouTubeTitle(look.vid);
+} else if (look.entry) {
+title = look.entry.title;
+meta = look.entry.meta.filter(Boolean).join(' · ');
+kind = look.entry.type; coverUrl = normalizeCover(look.entry.cover);
+initials = String(look.entry.title || '??').substring(0, 2).toUpperCase();
+} else if (c.libId) { title = String(c.libId).toUpperCase(); meta = 'Нет в библиотеке — будет заглушка'; kind = 'game'; }
+if (live) { if (live.title) title = live.title; if (live.meta) meta = live.meta; if (live.kind && KIND_LABELS[live.kind]) kind = live.kind; }
+setText('md-now-title', title);
+setText('md-now-meta', meta || '—');
+setText('md-now-source', active ? (KIND_LABELS[kind] || '—') : 'СКРЫТА');
+setText('md-now-live', live ? (live.source === 'obs' ? 'OBS STUDIO' : 'ПРЕВЬЮ') : 'НЕТ СИГНАЛА');
+if (fallback) fallback.textContent = initials;
+if (cover) {
+const key = coverUrl || '';
+if (cover.dataset.src !== key) { cover.dataset.src = key; if (key) { cover.classList.remove('is-broken'); cover.src = key; } else { cover.removeAttribute('src'); cover.classList.add('is-broken'); } }
 }
+const strip = document.getElementById('md-now');
+if (strip) strip.classList.toggle('is-off', !active);
+}
+
+/** Живая строка результата последней команды !media: видно, что чат дошёл до виджета. */
+function renderCommand(live) {
+const el = document.getElementById('md-cmd-line');
+if (!el) return;
+const lc = live && live.lastCommand ? live.lastCommand : null;
+if (!lc) {
+el.className = 'md-yt-note';
+el.textContent = 'Команд ещё не было. Напишите !media cs2 в чат от модератора или стримера — результат появится здесь.';
+return;
+}
+const age = Math.max(0, Math.round((Date.now() - Number(lc.ts || Date.now())) / 1000));
+const who = lc.user ? ` от ${lc.user}` : '';
+if (lc.ok) {
+el.className = 'md-yt-id';
+el.textContent = `✓ ${lc.text}${who} → ${lc.result || 'применено'} · ${age} с назад`;
+} else {
+el.className = 'md-yt-note is-error';
+el.textContent = `✕ ${lc.text}${who} → ${lc.reason || 'не распознано'} · ${age} с назад`;
+}
+}
+
 function evaluate() {
-  if (!ctx) return;
-  try {
-    const state = store.getState();
-    const live = pickLive();
-    renderStatus(state, live);
-    ctx.header.sync(state);
-    ctx.stage.evaluate(mediaActive(mediaOf(state)));
-    ctx.controls.evaluate(state);
-    ctx.library.render(state);
-  } catch (e) { console.error('[MediaDash] evaluate провален:', e); }
+if (!ctx) return;
+try {
+const state = store.getState();
+const live = pickLive();
+renderStatus(state, live);
+renderCommand(live);
+ctx.header.sync(state);
+ctx.stage.evaluate(mediaActive(mediaOf(state)));
+ctx.controls.evaluate(state);
+ctx.library.render(state);
+} catch (e) { console.error('[MediaDash] evaluate провален:', e); }
 }
+
 function deleteCustom(id) {
-  const state = store.getState();
-  const custom = customOf(state);
-  const entry = custom.find(c => c.id === id);
-  if (!entry) return;
-  const next = custom.filter(c => c.id !== id);
-  const patch = { custom: next };
-  const c = mediaOf(state);
-  if (!String(c.ytLink || '').trim() && String(c.libId || '').toLowerCase() === id) { patch.libId = ''; patch.isActive = false; }
-  store.updateConfig({ widgets: { media: patch } });
-  if (entry.cover && String(entry.cover).startsWith('/data/covers/custom/')) {
-    const a = window.obsAPI; if (a && typeof a.deleteMediaCover === 'function') { try { a.deleteMediaCover(entry.cover); } catch (e) {} }
-  }
-  ctx.toast.success(`Карточка «${entry.title}» удалена.`);
-  console.log('[MediaDash] удалена своя карточка:', id);
+const state = store.getState();
+const custom = customOf(state);
+const entry = custom.find(c => c.id === id);
+if (!entry) return;
+const next = custom.filter(c => c.id !== id);
+const patch = { custom: next };
+const c = mediaOf(state);
+if (!String(c.ytLink || '').trim() && String(c.libId || '').toLowerCase() === id) { patch.libId = ''; patch.isActive = false; }
+store.updateConfig({ widgets: { media: patch } });
+if (entry.cover && String(entry.cover).startsWith('/data/covers/custom/')) {
+const a = window.obsAPI; if (a && typeof a.deleteMediaCover === 'function') { try { a.deleteMediaCover(entry.cover); } catch (e) {} }
 }
+ctx.toast.success(`Карточка «${entry.title}» удалена.`);
+console.log('[MediaDash] удалена своя карточка:', id);
+}
+
 function resetWidget() {
-  store.resetWidgetToDefaults('media');
-  const input = document.getElementById('md-yt-input');
-  if (input) input.value = '';
-  if (ctx && ctx.controls) ctx.controls._previewLink('');
-  ctx.toast.success('Настройки карточки сброшены. Свои карточки сохранены.');
+store.resetWidgetToDefaults('media');
+const input = document.getElementById('md-yt-input');
+if (input) input.value = '';
+if (ctx && ctx.controls) ctx.controls._previewLink('');
+ctx.toast.success('Настройки карточки сброшены. Свои карточки сохранены.');
 }
+
 function mount(params, state) {
-  const root = document.getElementById('md-main');
-  if (!root) return;
-  unmount();
-  preload();
-  const toast = new Toast(document.getElementById('md-toasts'), { className: 'md-toast' });
-  const commands = new CommandsDialog({ toast, widgetId: 'media', title: HEADER_CFG.title, commands: COMMANDS });
-  const editor = new EditorController({ store, toast, widgetId: 'media' });
-  const stage = new DashboardStage({
-    store, toast,
-    cfg: { ...STAGE_CFG, onShow: () => { store.updateConfig({ widgets: { media: { isActive: true } } }); toast.success('Карточка снова на экране.'); } }
-  });
-  const header = new DashboardHeader({
-    store, toast, cfg: HEADER_CFG,
-    onRefresh: () => stage.refresh(),
-    onCommands: () => commands.openViaHash(),
-    onReset: () => resetWidget()
-  });
-  const controls = new ControlsController({ root, store, toast });
-  const library = new LibraryController({
-    root, store, toast, params,
-    onPick: (id, entry) => { store.updateConfig({ widgets: { media: { libId: id, ytLink: '', isActive: true } } }); toast.success(`На экране: ${entry ? entry.title : id}`); },
-    onHash: (updates) => setHashParams({ ...updates, id: 'media' }),
-    onCreate: (draft) => editor.openViaHash(null, draft),
-    onEdit: (id) => editor.openViaHash(id, ''),
-    onDelete: (id) => deleteCustom(id)
-  });
-  ctx = { root, toast, header, commands, editor, stage, controls, library, live: { obs: null, preview: null }, unsub: null, unsubAction: null, tick: null };
-  header.mount(root);
-  commands.mount(root);
-  editor.mount(root);
-  stage.mount(root);
-  controls.mount();
-  library.mount();
-  ctx.unsub = store.subscribe(() => evaluate());
-  ctx.unsubAction = store.onAction((action, payload) => {
-    if (!ctx || action !== 'MEDIA_STATE' || !payload) return;
-    const source = payload.source === 'obs' ? 'obs' : 'preview';
-    ctx.live[source] = { source, active: payload.active !== false, kind: String(payload.kind || 'none'), title: String(payload.title || ''), meta: String(payload.meta || ''), ts: Number(payload.ts || Date.now()) };
-    evaluate();
-  });
-  ctx.tick = setInterval(() => evaluate(), 2000);
-  commands.setParam(params);
-  editor.setParam(params);
-  evaluate();
-  store.broadcastAction('MEDIA_REQUEST_STATE', {});
-  console.log('[MediaDash] v6 смонтирован (kit + editor)', params);
+const root = document.getElementById('md-main');
+if (!root) return;
+unmount();
+preload();
+const toast = new Toast(document.getElementById('md-toasts'), { className: 'md-toast' });
+const commands = new CommandsDialog({ toast, widgetId: 'media', title: HEADER_CFG.title, commands: COMMANDS });
+const editor = new EditorController({ store, toast, widgetId: 'media' });
+const stage = new DashboardStage({
+store, toast,
+cfg: { ...STAGE_CFG, onShow: () => { store.updateConfig({ widgets: { media: { isActive: true } } }); toast.success('Карточка снова на экране.'); } }
+});
+const header = new DashboardHeader({
+store, toast, cfg: HEADER_CFG,
+onRefresh: () => stage.refresh(),
+onCommands: () => commands.openViaHash(),
+onReset: () => resetWidget()
+});
+const controls = new ControlsController({ root, store, toast });
+const library = new LibraryController({
+root, store, toast, params,
+onPick: (id, entry) => { store.updateConfig({ widgets: { media: { libId: id, ytLink: '', isActive: true } } }); toast.success(`На экране: ${entry ? entry.title : id}`); },
+onHash: (updates) => setHashParams({ ...updates, id: 'media' }),
+onCreate: (draft) => editor.openViaHash(null, draft),
+onEdit: (id) => editor.openViaHash(id, ''),
+onDelete: (id) => deleteCustom(id)
+});
+ctx = { root, toast, header, commands, editor, stage, controls, library, live: { obs: null, preview: null }, unsub: null, unsubAction: null, tick: null };
+header.mount(root);
+commands.mount(root);
+editor.mount(root);
+stage.mount(root);
+controls.mount();
+library.mount();
+ctx.unsub = store.subscribe(() => evaluate());
+ctx.unsubAction = store.onAction((action, payload) => {
+if (!ctx || action !== 'MEDIA_STATE' || !payload) return;
+const source = payload.source === 'obs' ? 'obs' : 'preview';
+ctx.live[source] = {
+source, active: payload.active !== false, kind: String(payload.kind || 'none'),
+title: String(payload.title || ''), meta: String(payload.meta || ''),
+lastCommand: payload.lastCommand || null,
+ts: Number(payload.ts || Date.now())
+};
+evaluate();
+});
+ctx.tick = setInterval(() => evaluate(), 2000);
+commands.setParam(params);
+editor.setParam(params);
+evaluate();
+store.broadcastAction('MEDIA_REQUEST_STATE', {});
+console.log('[MediaDash] v7 смонтирован (kit + editor + команды чата)', params);
 }
+
 function onParamsChange(params) {
-  if (!ctx) return false;
-  if ((params?.id || 'player') !== 'media') return false;
-  ctx.library.setParams(params);
-  ctx.commands.setParam(params);
-  ctx.editor.setParam(params);
-  evaluate();
-  return true;
+if (!ctx) return false;
+if ((params?.id || 'player') !== 'media') return false;
+ctx.library.setParams(params);
+ctx.commands.setParam(params);
+ctx.editor.setParam(params);
+evaluate();
+return true;
 }
+
 function unmount() {
-  if (!ctx) return;
-  console.log('[MediaDash] Размонтирование');
-  if (ctx.unsub) ctx.unsub();
-  if (ctx.unsubAction) ctx.unsubAction();
-  if (ctx.tick) clearInterval(ctx.tick);
-  ctx.header.unmount();
-  ctx.commands.unmount();
-  ctx.editor.unmount();
-  ctx.stage.unmount();
-  ctx.controls.unmount();
-  ctx.library.unmount();
-  ctx = null;
-  document.querySelectorAll('iframe#dk-preview-iframe, iframe#md-preview-iframe').forEach(f => f.remove());
+if (!ctx) return;
+console.log('[MediaDash] Размонтирование');
+if (ctx.unsub) ctx.unsub();
+if (ctx.unsubAction) ctx.unsubAction();
+if (ctx.tick) clearInterval(ctx.tick);
+ctx.header.unmount();
+ctx.commands.unmount();
+ctx.editor.unmount();
+ctx.stage.unmount();
+ctx.controls.unmount();
+ctx.library.unmount();
+ctx = null;
+document.querySelectorAll('iframe#dk-preview-iframe, iframe#md-preview-iframe').forEach(f => f.remove());
 }
 
 --- START OF FILE widgets/media/dashboard/editor.js ---
@@ -26431,86 +26650,166 @@ export class StageController {
 
 --- START OF FILE widgets/media/dashboard/template.js ---
 
-/* ФАЙЛ: widgets/socials/dashboard/template.js — v2 (kit: шапка + стенд + модалка команд; панели без дублей) */
+/* ФАЙЛ: widgets/media/dashboard/template.js — v4 (восстановленная разметка media + живая строка результата команд чата) */
 import { headerHtml, stageHtml } from '../../shared/dashboardKit/index.js';
-import { normalizeNetworks, intervalFrom } from '../networks.js';
-import { ic, esc, HEADER_CFG, STAGE_CFG, socialsOf } from './constants.js';
+import { mediaLookup, normalizeCover, libraryEntries, SORT_OPTIONS } from './library.js';
+import { ic, esc, HEADER_CFG, STAGE_CFG, mediaOf, mediaActive, customOf } from './constants.js';
 
-export function renderTemplate(state) {
-  const c = socialsOf(state);
-  const interval = intervalFrom(c);
-  const list = normalizeNetworks(c);
-  const sliderVal = Math.max(3, Math.min(120, interval));
-  const fill = ((sliderVal - 3) / 117) * 100;
-  return `
-<div class="sd-main" id="sd-main">
-<section class="sd-card card">
+const KIND_LABELS = { game: 'ИГРА', series: 'КИНО / СЕРИАЛ', youtube: 'YOUTUBE', none: '—' };
+
+function initialsOf(title) {
+const w = String(title || '').split(' ').filter(Boolean);
+if (w.length > 1) return (w[0][0] + w[1][0]).toUpperCase();
+return String(title || '??').substring(0, 2).toUpperCase();
+}
+
+export function renderTemplate(state, params) {
+const c = mediaOf(state);
+const active = mediaActive(c);
+const link = String(c.ytLink || '').trim();
+const autoColor = c.autoColor === undefined ? true : (c.autoColor === true || String(c.autoColor) === 'true');
+const accent = String(c.accentColor || '#ff4d85');
+const badge = String(c.badgeText || '');
+const cat = params?.cat === 'series' ? 'series' : 'game';
+const sort = params?.sort === 'title-desc' ? 'title-desc' : 'title';
+
+const look = mediaLookup(state);
+let title = 'Ничего не выбрано';
+let meta = 'Выберите игру или вставьте ссылку';
+let kind = 'none';
+let initials = '??';
+let coverUrl = null;
+if (look.kind === 'youtube') {
+title = `YouTube · ${look.vid}`;
+meta = 'Реакция на видео';
+kind = 'youtube';
+coverUrl = `https://img.youtube.com/vi/${look.vid}/mqdefault.jpg`;
+initials = 'YT';
+} else if (look.entry) {
+title = look.entry.title;
+meta = (look.entry.meta || []).filter(Boolean).join(' · ') || '—';
+kind = look.entry.type;
+coverUrl = normalizeCover(look.entry.cover);
+if (coverUrl === 'generated') coverUrl = null;
+initials = initialsOf(look.entry.title);
+}
+
+const entries = libraryEntries(customOf(state));
+const catTotal = entries.filter(e => e.type === cat).length;
+const vid = look.kind === 'youtube' ? look.vid : null;
+
+const sortOpts = SORT_OPTIONS.map(o => `
+<button class="md-sort-opt ${o.id === sort ? 'is-active' : ''}" type="button" role="option" data-value="${o.id}" aria-selected="${o.id === sort}">${esc(o.label)}</button>`).join('');
+const sortLabel = (SORT_OPTIONS.find(o => o.id === sort) || SORT_OPTIONS[0]).label;
+
+return `
+<div class="md-main" id="md-main">
+<section class="md-card card">
 ${headerHtml(HEADER_CFG, state)}
 ${stageHtml(STAGE_CFG)}
-<div class="sd-now" id="sd-now">
-<div class="sd-now-icon" id="sd-now-icon">${ic('noSignal')}</div>
-<div class="sd-now-body">
-<span class="sd-now-label">Сейчас на экране</span>
-<span class="sd-now-title" id="sd-now-title">Ожидание виджета</span>
-<span class="sd-now-handle" id="sd-now-handle">—</span>
+<div class="md-now ${active ? '' : 'is-off'}" id="md-now">
+<span class="md-now-cover">
+<img id="md-now-cover" alt="" ${coverUrl ? `src="${esc(coverUrl)}"` : 'class="is-broken"'}>
+<span class="md-now-fallback" id="md-now-fallback">${esc(initials)}</span>
+</span>
+<div class="md-now-body">
+<span class="md-now-label">Сейчас на экране</span>
+<span class="md-now-title" id="md-now-title">${esc(title)}</span>
+<span class="md-now-meta" id="md-now-meta">${esc(meta)}</span>
 </div>
-<span class="sd-now-pos" id="sd-now-pos">${list.length} в списке</span>
+<div class="md-now-side">
+<span class="md-now-source" id="md-now-source">${active ? esc(KIND_LABELS[kind] || '—') : 'СКРЫТА'}</span>
+<span class="md-now-live" id="md-now-live">НЕТ СИГНАЛА</span>
+</div>
 </div>
 </section>
-<div class="sd-grid">
-<section class="sd-net-panel">
-<header class="sd-panel-head">
-<div class="sd-panel-top">
-<span>Платформы</span>
-<span class="sd-badge" id="sd-net-count">0</span>
+<div class="md-grid">
+<section class="md-panel">
+<div class="md-section">
+<span class="md-label">Реакция на видео</span>
+<div class="md-yt-note">Ссылка YouTube перекрывает выбранную карточку библиотеки. Уберёте — карточка вернётся.</div>
+<div class="md-input-row">
+<input type="text" id="md-yt-input" value="${esc(link)}" placeholder="https://youtu.be/… или ID из 11 символов" aria-label="Ссылка на YouTube">
+<button class="md-btn md-btn-primary" id="md-yt-apply" type="button" ${vid ? '' : 'disabled'}>${ic('play')} В эфир</button>
+<button class="md-btn md-btn-ghost" id="md-yt-clear" type="button" title="Убрать ссылку — вернуть карточку из библиотеки" aria-label="Убрать ссылку">${ic('close')}</button>
 </div>
-<div class="sd-panel-note">Порядок сверху вниз = порядок показа на стриме.</div>
-</header>
-<div class="sd-net-scroll" id="sd-net-scroll">
-<div class="sd-net-list" id="sd-net-list"></div>
-<div class="sd-net-empty is-hidden" id="sd-net-empty">
-${ic('globe')}
-<div class="sd-net-empty-title">Список пуст</div>
-<div class="sd-net-empty-sub">Добавьте первую платформу ниже — она сразу появится на стенде.</div>
+<div class="md-yt-preview ${link ? 'is-visible' : ''}" id="md-yt-preview">
+<img id="md-yt-thumb" alt="" ${vid ? `src="https://img.youtube.com/vi/${vid}/mqdefault.jpg"` : 'class="is-broken"'}>
+<div class="md-yt-info">
+<span class="md-yt-id" id="md-yt-id">${vid ? `ID: ${esc(vid)}` : 'Ссылка не распознана'}</span>
+<span class="md-yt-note ${link && !vid ? 'is-error' : ''}" id="md-yt-error">${!link ? 'Ссылка перекрывает библиотеку. Уберёте — вернётся выбранная карточка.' : (vid ? 'Готово к показу. Нажмите «В эфир».' : 'Нужна ссылка youtu.be / youtube.com или ID из 11 символов.')}</span>
 </div>
 </div>
-<footer class="sd-add-row">
-<div class="sd-select" id="sd-add-select">
-<button class="sd-select-btn" type="button" id="sd-add-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="Выбор платформы">
-<span class="sd-select-val" id="sd-add-val">Платформа</span>
-<span class="sd-caret" aria-hidden="true"></span>
+</div>
+<div class="md-section">
+<span class="md-label">Оформление карточки</span>
+<label class="md-toggle" title="Цвет берётся из карточки библиотеки или из YouTube">
+<span>Авто-цвет из медиа<em class="md-toggle-note">выключите, чтобы задать свой акцент</em></span>
+<input type="checkbox" data-md-key="autoColor" ${autoColor ? 'checked' : ''}>
+<div class="md-track"></div>
+</label>
+<div class="md-color-row ${autoColor ? 'is-disabled' : ''}" id="md-color-row">
+<span>Свой цвет акцента</span>
+<span class="md-color-hex" id="md-color-hex">${autoColor ? 'АВТО' : esc(accent)}</span>
+<input type="color" class="md-color-input" data-md-key="accentColor" value="${esc(accent)}" ${autoColor ? 'disabled' : ''} aria-label="Свой цвет акцента">
+</div>
+<label class="md-field">
+<span class="md-field-label">Своя подпись бейджа <em class="md-count" id="md-badge-count">${badge.length}/40</em></span>
+<input type="text" data-md-key="badgeText" value="${esc(badge)}" maxlength="40" placeholder="Пусто = авто: СЕЙЧАС ИГРАЕМ / СМОТРИМ / РЕАКЦИЯ">
+</label>
+<div class="md-yt-note">Мастер-тумблер, сброс и команды чата — в шапке сверху. Клик по карточке библиотеки сразу выводит её на стрим.</div>
+</div>
+<div class="md-section">
+<span class="md-label">Команды чата</span>
+<div class="md-yt-note" id="md-cmd-line">Команд ещё не было. Напишите !media cs2 в чат от модератора или стримера — результат появится здесь.</div>
+<div class="md-yt-note">!media — вкл/выкл · !media on / off · !media cs2 (ID) · !media Atomic Heart (название) · !media ссылка YouTube. Принимаются только от модераторов и стримера.</div>
+</div>
+</section>
+<section class="md-lib-panel">
+<header class="md-lib-header">
+<div class="d-flex justify-between align-center">
+<span class="md-label">Библиотека медиа</span>
+<span class="md-badge" id="md-lib-count">${catTotal} / ${catTotal}</span>
+</div>
+<div class="md-lib-tools">
+<div class="md-search">${ic('search')}<input type="text" id="md-lib-search" placeholder="Поиск: название, ID, жанр…" aria-label="Поиск по библиотеке"></div>
+<div class="md-sort" id="md-sort" data-value="${sort}">
+<button class="md-sort-btn" id="md-sort-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Сортировка">
+<span id="md-sort-val">${esc(sortLabel)}</span>
+<span class="md-sort-caret" aria-hidden="true"></span>
 </button>
-<div class="sd-select-pop" id="sd-add-pop" role="listbox" aria-label="Доступные платформы" hidden></div>
+<div class="md-sort-pop" id="md-sort-pop" role="listbox" aria-label="Сортировка" hidden>${sortOpts}
 </div>
-<button class="sd-btn sd-btn-primary" id="sd-add-confirm" type="button">${ic('plus')} Добавить</button>
-</footer>
+</div>
+</div>
+<div class="md-segment" role="group" aria-label="Категория библиотеки">
+<button class="md-seg-btn ${cat === 'game' ? 'is-active' : ''}" type="button" data-md-cat="game" aria-pressed="${cat === 'game'}">${ic('alert_game')} Игры</button>
+<button class="md-seg-btn ${cat === 'series' ? 'is-active' : ''}" type="button" data-md-cat="series" aria-pressed="${cat === 'series'}">${ic('alert_movie')} Кино и сериалы</button>
+</div>
+</header>
+<div class="md-lib-scroll">
+<div class="md-lib-grid" id="md-lib-grid">
+<div class="md-lib-card md-lib-create-card" id="md-lib-create-card" role="button" tabindex="0" title="Создать свою карточку: игра или кино, обложка, цвет">
+<span class="md-lib-cover"><span class="md-lib-create-ic">${ic('plus')}</span></span>
+<span class="md-lib-body">
+<span class="md-lib-title">Своя карточка</span>
+<span class="md-lib-meta">Игра или кино · обложка · цвет</span>
+</span>
+</div>
+</div>
+<div class="md-lib-empty is-hidden" id="md-lib-empty">
+${ic('search')}
+<div class="md-lib-empty-title">Ничего не найдено</div>
+<div class="md-lib-empty-sub">Попробуйте другой запрос — или создайте свою карточку с этим названием.</div>
+<div class="md-lib-empty-btns">
+<button class="md-btn md-btn-accent is-hidden" id="md-lib-create-empty" type="button">${ic('plus')} <span id="md-lib-create-empty-label">Создать карточку</span></button>
+<button class="md-btn md-btn-ghost" id="md-lib-reset" type="button">${ic('sync')} Сбросить поиск</button>
+</div>
+</div>
+</div>
 </section>
-<section class="sd-panel">
-<div class="sd-block">
-<span class="sd-label">Интервал смены</span>
-<div class="sd-interval">
-<input type="range" id="sd-interval" min="3" max="120" step="1" value="${sliderVal}" style="--range-fill:${fill.toFixed(2)}%;" aria-label="Интервал смены, секунды">
-<input type="number" id="sd-interval-num" class="sd-num" min="3" max="600" step="1" value="${interval}" aria-label="Интервал смены числом">
-<span class="sd-unit">сек</span>
 </div>
-<div class="sd-cycle" id="sd-cycle">
-<div class="sd-cycle-track"><div class="sd-cycle-fill" id="sd-cycle-fill"></div></div>
-<span class="sd-cycle-left" id="sd-cycle-left">—</span>
-</div>
-</div>
-<div class="sd-block">
-<div class="sd-block-head">
-<span class="sd-label">Порядок показа</span>
-<button class="sd-btn sd-btn-ghost sd-btn-sm" id="sd-next" type="button">${ic('skip')} Следующая</button>
-</div>
-<div class="sd-order-scroll" id="sd-order-scroll">
-<div class="sd-order" id="sd-order"></div>
-<div class="sd-order-empty is-hidden" id="sd-order-empty">Активных соцсетей нет — включите платформу и заполните ссылку.</div>
-</div>
-</div>
-</section>
-</div>
-<div class="sd-toasts" id="sd-toasts"></div>
+<div class="md-toasts" id="md-toasts"></div>
 </div>`;
 }
 
@@ -33093,18 +33392,23 @@ export function paintRange(input) {
 --- START OF FILE widgets/shared/WidgetCore.js ---
 
 /* ====================================================================
-WIDGET CORE — v4.1
+WIDGET CORE — v5
 Leader Election, автономная работа (file://), Event Bus.
 + sendAction: WS → localStorage fallback.
 + onTwitchEvent: событие канала рассылается всем экземплярам по шине.
 + WIDGET_HELLO: регистрация виджета на сервере.
 + onSocketOpen: колбэк сразу после открытия WS — телеметрия уходит без задержки.
++ v5: CHAT_COMMAND — мастер ретранслирует команды чата по WS всем экземплярам,
+  поэтому !media и другие команды работают, даже если мастером стал другой виджет.
++ v5: реестр виджетов (WIDGET_ROSTER) + canWriteConfig(): конфиг пишет ровно один
+  экземпляр — OBS-инстанс виджета, либо превью, если OBS-инстанса нет.
 ==================================================================== */
 const INSTANCE_ID = Math.random().toString(36).substring(2, 9);
 const IS_LOCAL_FILE = window.location.protocol === 'file:';
 const HOST = window.location.host || 'localhost:42069';
 const IS_PREVIEW = window.location.search.includes('preview=1');
 const FOLLOW_POLL_MS = 60000;
+const ROSTER_TTL = 20000;
 
 function detectWidgetId() {
 try {
@@ -33125,6 +33429,8 @@ bus: null,
 widgetId: detectWidgetId(),
 source: IS_PREVIEW ? 'preview' : 'obs',
 instanceId: INSTANCE_ID,
+roster: [],
+rosterTs: 0,
 _electionInterval: null,
 _wsUpdateTimer: null,
 _helloTimer: null,
@@ -33132,13 +33438,14 @@ _followTimer: null,
 _eventsBound: false,
 callbacks: {
 onConfigUpdate: (config) => {},
-onTwitchCommand: (cmd, args, tags, message) => {},
+onTwitchCommand: (cmd, args, tags, message, meta) => {},
 onTwitchMessage: (tags, message) => {},
 onTwitchEvent: (kind, payload) => {},
 onWidgetAction: (action, payload) => {},
 onMasterStatusChange: (isMaster) => {},
 onSocketOpen: () => {}
 },
+
 init: function(callbacks = {}) {
 const { widgetId, source, ...rest } = callbacks;
 if (widgetId) this.widgetId = String(widgetId);
@@ -33147,6 +33454,7 @@ this.callbacks = { ...this.callbacks, ...rest };
 this._setupStorageListeners();
 this._loadConfig();
 },
+
 updateWidgetConfig: function(widgetId, newWidgetData) {
 if (!this.globalConfig) return;
 if (!this.globalConfig.widgets) this.globalConfig.widgets = {};
@@ -33163,6 +33471,7 @@ catch (e) { console.warn('[WidgetCore] UPDATE_CONFIG не отправлен:', 
 try { localStorage.setItem('stream_pack_config', JSON.stringify(this.globalConfig)); } catch (e) {}
 }
 },
+
 sendAction: function(action, payload) {
 if (this.ws && this.ws.readyState === 1) {
 try {
@@ -33175,9 +33484,81 @@ localStorage.setItem('stream_pack_action', JSON.stringify({ action, payload, _n:
 return true;
 } catch (e) { return false; }
 },
+
 broadcastState: function(payload) {
 if (this.isMaster && this.bus) this.bus.postMessage({ type: 'SYNC_STATE', payload });
 },
+
+/* ---------------- реестр виджетов и право записи конфига ---------------- */
+
+_applyRoster: function(payload) {
+const list = Array.isArray(payload && payload.widgets) ? payload.widgets : [];
+this.roster = list;
+this.rosterTs = Number(payload && payload.ts) || Date.now();
+},
+
+hasObsInstance: function(widgetId = this.widgetId) {
+if (!this.roster.length || Date.now() - this.rosterTs > ROSTER_TTL) return false;
+const id = String(widgetId || '').toLowerCase();
+return this.roster.some(w => w && w.widget === id && w.source === 'obs');
+},
+
+/**
+* Единственный писатель конфига для виджета:
+* OBS-инстанс — всегда; превью — только если OBS-инстанса этого виджета нет.
+* Защищает от двойных UPDATE_CONFIG (мастер + OBS + превью).
+*/
+canWriteConfig: function(widgetId = this.widgetId) {
+if (this.source === 'obs') return true;
+return !this.hasObsInstance(widgetId);
+},
+
+_requestRoster: function() {
+if (this.ws && this.ws.readyState === 1) {
+try { this.ws.send(JSON.stringify({ event: 'WIDGET_ROSTER_REQUEST' })); } catch (e) {}
+}
+},
+
+/* ---------------- команды чата: ретрансляция по WS ---------------- */
+
+_relayChatCommand: function(cmd, args, tags, message, meta) {
+if (!this.ws || this.ws.readyState !== 1) return false;
+try {
+this.ws.send(JSON.stringify({
+event: 'WIDGET_ACTION',
+action: 'CHAT_COMMAND',
+payload: {
+cmd,
+args: Array.isArray(args) ? args : [],
+message: String(message || ''),
+cmdId: meta.cmdId,
+user: meta.user,
+tags: {
+username: tags && tags.username,
+'display-name': tags && tags['display-name'],
+mod: !!(tags && tags.mod),
+badges: (tags && tags.badges) || {}
+}
+}
+}));
+return true;
+} catch (e) {
+console.warn('[WidgetCore] CHAT_COMMAND не отправлен:', e);
+return false;
+}
+},
+
+_dispatchChatCommand: function(payload) {
+if (!payload || typeof payload.cmd !== 'string' || !payload.cmd.startsWith('!')) return;
+const tags = payload.tags || {};
+const meta = { cmdId: payload.cmdId || null, user: payload.user || tags['display-name'] || tags.username || 'модератор', via: 'ws' };
+try {
+if (this.callbacks.onTwitchCommand) this.callbacks.onTwitchCommand(payload.cmd, payload.args || [], tags, payload.message || '', meta);
+} catch (e) {
+console.error('[WidgetCore] onTwitchCommand (ws):', e);
+}
+},
+
 _emitEvent: function(kind, payload) {
 if (!this.isMaster || !payload) return;
 const body = { ...payload, kind, eventId: `${kind}:${Date.now()}:${Math.random().toString(36).slice(2, 7)}` };
@@ -33186,6 +33567,7 @@ try { if (this.callbacks.onTwitchEvent) this.callbacks.onTwitchEvent(kind, body)
 catch (e) { console.error('[WidgetCore] onTwitchEvent:', e); }
 if (this.bus) { try { this.bus.postMessage({ type: 'EVENT', kind, payload: body }); } catch (e) {} }
 },
+
 _setupTMI: async function(channel) {
 if (typeof tmi === 'undefined' || !channel) return;
 this.currentChannel = channel;
@@ -33201,7 +33583,10 @@ return;
 }
 if (this.isMaster) return;
 if (d.type === 'MSG') { if (this.callbacks.onTwitchMessage) this.callbacks.onTwitchMessage(d.tags, d.message); }
-else if (d.type === 'CMD') { if (this.callbacks.onTwitchCommand) this.callbacks.onTwitchCommand(d.cmd, d.args, d.tags, d.message); }
+else if (d.type === 'CMD') {
+const meta = { cmdId: d.cmdId || null, user: d.user || (d.tags && (d.tags['display-name'] || d.tags.username)) || 'модератор', via: 'bus' };
+if (this.callbacks.onTwitchCommand) this.callbacks.onTwitchCommand(d.cmd, d.args, d.tags, d.message, meta);
+}
 else if (d.type === 'SYNC_STATE') { if (this.callbacks.onWidgetAction) this.callbacks.onWidgetAction('SYNC_STATE', d.payload); }
 };
 } catch (e) { console.warn('[WidgetCore] BroadcastChannel недоступен:', e); }
@@ -33211,6 +33596,7 @@ this._electionInterval = setInterval(() => this._checkMaster(), 2000);
 this._checkMaster();
 this._startFollowWatcher();
 },
+
 _checkMaster: function() {
 const now = Date.now();
 if (!IS_PREVIEW) { try { localStorage.setItem('TMI_OBS_HEARTBEAT', now.toString()); } catch (e) {} }
@@ -33238,6 +33624,7 @@ if (this.callbacks.onMasterStatusChange) this.callbacks.onMasterStatusChange(tru
 this._connectTMI();
 }
 },
+
 _bindTmiEvents: function() {
 if (this._eventsBound || !this.tmiClient) return;
 this._eventsBound = true;
@@ -33268,6 +33655,7 @@ console.error('[WidgetCore] События канала не подключил�
 this._eventsBound = false;
 }
 },
+
 _startFollowWatcher: function() {
 if (this._followTimer) return;
 const key = () => `uso_follow_count_${this.currentChannel}`;
@@ -33292,6 +33680,7 @@ this._emitEvent('follow', { user: delta > 1 ? `${delta} новых фоллов�
 this._followTimer = setInterval(poll, FOLLOW_POLL_MS);
 setTimeout(poll, 4000);
 },
+
 _connectTMI: async function() {
 if (this.tmiClient) { try { await this.tmiClient.disconnect(); } catch (e) {} }
 this._eventsBound = false;
@@ -33305,8 +33694,16 @@ if (isMod && t.startsWith('!')) {
 const parts = t.split(' ');
 const cmd = parts[0].toLowerCase();
 const args = parts.slice(1);
-if (this.callbacks.onTwitchCommand) this.callbacks.onTwitchCommand(cmd, args, tags, message);
-if (this.bus) { try { this.bus.postMessage({ type: 'CMD', cmd, args, tags, message }); } catch (e) {} }
+const meta = {
+cmdId: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
+user: tags['display-name'] || tags.username || 'модератор',
+via: 'tmi'
+};
+if (this.callbacks.onTwitchCommand) this.callbacks.onTwitchCommand(cmd, args, tags, message, meta);
+if (this.bus) { try { this.bus.postMessage({ type: 'CMD', cmd, args, tags, message, cmdId: meta.cmdId, user: meta.user }); } catch (e) {} }
+// v5: ретрансляция по WS — команды доходят до каждого экземпляра,
+// даже если TMI-мастером стал другой виджет.
+this._relayChatCommand(cmd, args, tags, message, meta);
 }
 });
 this._bindTmiEvents();
@@ -33315,6 +33712,7 @@ await this.tmiClient.connect();
 console.log(`[WidgetCore:${this.widgetId}] TMI подключён к #${this.currentChannel}`);
 } catch (e) { console.warn('[WidgetCore] TMI не подключился:', e && e.message); }
 },
+
 parseMessageToHTML: function(text, twitchEmotes) {
 let tokens = [];
 let nativePositions = [];
@@ -33344,6 +33742,7 @@ if (currentIndex < text.length) processTextFor3rdParty(text.substring(currentInd
 const escapeHtml = (str) => str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 return tokens.map(t => t.type === 'emote' ? `<img class="chat-emote" src="${t.url}" alt="${t.alt}">` : escapeHtml(t.content)).join('');
 },
+
 getEmotesFromMessage: function(text, twitchEmotes) {
 let result = [];
 if (twitchEmotes) {
@@ -33356,6 +33755,7 @@ text.split(/\s+/).forEach(w => { if (this.thirdPartyEmotes.has(w)) counts[w] = (
 Object.entries(counts).forEach(([name, count]) => result.push({ url: this.thirdPartyEmotes.get(name), count }));
 return result;
 },
+
 async _loadThirdPartyEmotes(channelLogin) {
 const cacheKey = `uso_emotes_cache_${channelLogin}`;
 try {
@@ -33382,6 +33782,7 @@ fetch(`https://api.frankerfacez.com/v1/room/id/${twitchId}`).then(r=>r.json()).t
 try { localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), emotes: Array.from(this.thirdPartyEmotes.entries()) })); } catch (e) {}
 } catch (e) {}
 },
+
 _loadConfig: function() {
 try {
 const saved = localStorage.getItem('stream_pack_config');
@@ -33394,6 +33795,7 @@ fetch(`http://${HOST}/api/config`)
 .catch(() => this._setupWS());
 }
 },
+
 _handleNewConfig: function(config) {
 this.globalConfig = config;
 if (this.callbacks.onConfigUpdate) this.callbacks.onConfigUpdate(this.globalConfig);
@@ -33403,6 +33805,7 @@ this._loadThirdPartyEmotes(newChannel);
 this._setupTMI(newChannel);
 }
 },
+
 _hello: function() {
 if (!this.ws || this.ws.readyState !== 1) return;
 try {
@@ -33415,14 +33818,16 @@ master: this.isMaster
 }));
 } catch (e) {}
 },
+
 _setupWS: function() {
 if (IS_LOCAL_FILE) return;
 const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
 this.ws = new WebSocket(`${protocol}//${HOST}`);
 this.ws.onopen = () => {
 this._hello();
+this._requestRoster();
 if (this._helloTimer) clearInterval(this._helloTimer);
-this._helloTimer = setInterval(() => this._hello(), 5000);
+this._helloTimer = setInterval(() => { this._hello(); this._requestRoster(); }, 5000);
 // Виджет отдаёт своё состояние сразу, а не ждёт ближайшего heartbeat.
 try { if (this.callbacks.onSocketOpen) this.callbacks.onSocketOpen(); }
 catch (e) { console.error('[WidgetCore] onSocketOpen:', e); }
@@ -33433,8 +33838,10 @@ const message = JSON.parse(event.data);
 if (message.event === 'CONFIG_UPDATED') {
 try { localStorage.setItem('stream_pack_config', JSON.stringify(message.data)); } catch (e) {}
 this._handleNewConfig(message.data);
-} else if (message.event === 'WIDGET_ACTION' && this.callbacks.onWidgetAction) {
-this.callbacks.onWidgetAction(message.action, message.payload);
+} else if (message.event === 'WIDGET_ACTION') {
+if (message.action === 'WIDGET_ROSTER') { this._applyRoster(message.payload); }
+if (message.action === 'CHAT_COMMAND') { this._dispatchChatCommand(message.payload); }
+if (this.callbacks.onWidgetAction) this.callbacks.onWidgetAction(message.action, message.payload);
 }
 } catch (e) {}
 };
@@ -33443,6 +33850,7 @@ if (this._helloTimer) { clearInterval(this._helloTimer); this._helloTimer = null
 setTimeout(() => this._setupWS(), 3000);
 };
 },
+
 _setupStorageListeners: function() {
 window.addEventListener('storage', (e) => {
 if (e.key === 'stream_pack_config' && e.newValue) {
@@ -37574,142 +37982,130 @@ export class StageController {
 
 --- START OF FILE widgets/socials/dashboard/template.js ---
 
-/* ФАЙЛ: widgets/socials/dashboard/template.js — v1 */
+/* ФАЙЛ: widgets/socials/dashboard/template.js — v2 (очищен от мусорных символов: «р» в чипах и битый </diрррv>) */
 import { icons } from '../../../js/utils/icons.js';
 import { normalizeNetworks, intervalFrom } from '../networks.js';
-
 const ic = (n) => (typeof icons[n] === 'function' ? icons[n]() : '');
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
 const CHAT_COMMANDS = [
-    { cmd: '!socials on', copy: '!socials on', title: 'Включить ротатор' },
-    { cmd: '!socials off', copy: '!socials off', title: 'Выключить ротатор' },
-    { cmd: '!socialsint', copy: '!socialsint 30', title: 'Интервал смены в секундах (3–600)' },
-    { cmd: '!stg', copy: '!stg t.me/channel', title: 'Telegram: ссылка или @канал' },
-    { cmd: '!stt', copy: '!stt @nickname', title: 'TikTok: @ник профиля' },
-    { cmd: '!svk', copy: '!svk vk.com/club', title: 'ВКонтакте: ссылка на группу' }
+{ cmd: '!socials on', copy: '!socials on', title: 'Включить ротатор' },
+{ cmd: '!socials off', copy: '!socials off', title: 'Выключить ротатор' },
+{ cmd: '!socialsint', copy: '!socialsint 30', title: 'Интервал смены в секундах (3–600)' },
+{ cmd: '!stg', copy: '!stg t.me/channel', title: 'Telegram: ссылка или @канал' },
+{ cmd: '!stt', copy: '!stt @nickname', title: 'TikTok: @ник профиля' },
+{ cmd: '!svk', copy: '!svk vk.com/club', title: 'ВКонтакте: ссылка на группу' }
 ];
-
 export function renderTemplate(state) {
-    const c = state.config.widgets.socials || {};
-    const active = c.isActive === true || String(c.isActive) === 'true';
-    const interval = intervalFrom(c);
-    const list = normalizeNetworks(c);
-    const sliderVal = Math.max(3, Math.min(120, interval));
-    const fill = ((sliderVal - 3) / 117) * 100;
-
-    const chips = CHAT_COMMANDS.map(item => `
+const c = state.config.widgets.socials || {};
+const active = c.isActive === true || String(c.isActive) === 'true';
+const interval = intervalFrom(c);
+const list = normalizeNetworks(c);
+const sliderVal = Math.max(3, Math.min(120, interval));
+const fill = ((sliderVal - 3) / 117) * 100;
+const chips = CHAT_COMMANDS.map(item => `
 <button class="sd-chip" type="button" data-copy="${esc(item.copy)}" title="${esc(item.title)}">
-<span class="sd-chip-ic">${ic('copy')}</span><code>${esc(item.cmd)}</code>р
+<span class="sd-chip-ic">${ic('copy')}</span><code>${esc(item.cmd)}</code>
 </button>`).join('');
-
-    return `
+return `
 <div class="sd-main" id="sd-main">
-    <section class="sd-card card">
-        <header class="sd-head">
-            <div class="sd-head-left">
-                <h3 class="sd-title">${ic('sync')} Ротатор соцсетей</h3>
-                <span class="sd-badge" id="sd-badge-server">СЕРВЕР</span>
-                <span class="sd-badge" id="sd-badge-state">НА ЭКРАНЕ</span>
-                <span class="sd-badge" id="sd-badge-source">СИГНАЛ</span>
-            </div>
-            <div class="sd-head-right">
-                <label class="sd-toggle sd-toggle-head" title="Мастер-выключатель: показывать ротатор на стриме">
-                    <span>РОТАТОР ВКЛ.</span>
-                    <input type="checkbox" data-sd-key="isActive" ${active ? 'checked' : ''}>
-                    <div class="sd-track"></div>
-                </label>
-                <button class="sd-icon-btn" id="sd-refresh" type="button" title="Перезапустить превью виджета" aria-label="Перезапустить превью">${ic('sync')}</button>
-            </diрррv>
-        </header>
-
-        <div class="sd-stage" id="sd-stage">
-            <div class="sd-stage-frame" id="sd-stage-frame"></div>
-            <div class="sd-stage-loading" id="sd-stage-loading"><div class="sd-spinner"></div><span>Загружаю виджет…</span></div>
-            <div class="sd-stage-off is-hidden" id="sd-stage-off">
-                <div class="sd-stage-off-icon">${ic('noSignal')}</div>
-                <div class="sd-stage-off-title" id="sd-off-title">Ротатор скрыт</div>
-                <div class="sd-stage-off-sub" id="sd-off-sub">Виджет работает, но не показывается на стриме.</div>
-                <button class="sd-btn sd-btn-primary" id="sd-off-show" type="button">${ic('power')} Показать на экране</button>
-            </div>
-        </div>
-
-        <div class="sd-now" id="sd-now">
-            <div class="sd-now-icon" id="sd-now-icon">${ic('noSignal')}</div>
-            <div class="sd-now-body">
-                <span class="sd-now-label">Сейчас на экране</span>
-                <span class="sd-now-title" id="sd-now-title">Ожидание виджета</span>
-                <span class="sd-now-handle" id="sd-now-handle">—</span>
-            </div>
-            <span class="sd-now-pos" id="sd-now-pos">${list.length} в списке</span>
-        </div>
-    </section>
-
-    <div class="sd-grid">
-        <section class="sd-net-panel">
-            <header class="sd-panel-head">
-                <div class="sd-panel-top">
-                    <span>Платформы</span>
-                    <span class="sd-badge" id="sd-net-count">0</span>
-                </div>
-                <div class="sd-panel-note">Порядок сверху вниз = порядок показа на стриме.</div>
-            </header>
-            <div class="sd-net-scroll" id="sd-net-scroll">
-                <div class="sd-net-list" id="sd-net-list"></div>
-                <div class="sd-net-empty is-hidden" id="sd-net-empty">
-                    ${ic('globe')}
-                    <div class="sd-net-empty-title">Список пуст</div>
-                    <div class="sd-net-empty-sub">Добавьте первую платформу ниже — она сразу появится на стенде.</div>
-                </div>
-            </div>
-            <footer class="sd-add-row">
-                <div class="sd-select" id="sd-add-select">
-                    <button class="sd-select-btn" type="button" id="sd-add-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="Выбор платформы">
-                        <span class="sd-select-val" id="sd-add-val">Платформа</span>
-                        <span class="sd-caret" aria-hidden="true"></span>
-                    </button>
-                    <div class="sd-select-pop" id="sd-add-pop" role="listbox" aria-label="Доступные платформы" hidden></div>
-                </div>
-                <button class="sd-btn sd-btn-primary" id="sd-add-confirm" type="button">${ic('plus')} Добавить</button>
-            </footer>
-        </section>
-
-        <section class="sd-panel">
-            <div class="sd-block">
-                <span class="sd-label">Интервал смены</span>
-                <div class="sd-interval">
-                    <input type="range" id="sd-interval" min="3" max="120" step="1" value="${sliderVal}" style="--range-fill:${fill.toFixed(2)}%;" aria-label="Интервал смены, секунды">
-                    <input type="number" id="sd-interval-num" class="sd-num" min="3" max="600" step="1" value="${interval}" aria-label="Интервал смены числом">
-                    <span class="sd-unit">сек</span>
-                </div>
-                <div class="sd-cycle" id="sd-cycle">
-                    <div class="sd-cycle-track"><div class="sd-cycle-fill" id="sd-cycle-fill"></div></div>
-                    <span class="sd-cycle-left" id="sd-cycle-left">—</span>
-                </div>
-            </div>
-
-            <div class="sd-block">
-                <div class="sd-block-head">
-                    <span class="sd-label">Порядок показа</span>
-                    <button class="sd-btn sd-btn-ghost sd-btn-sm" id="sd-next" type="button">${ic('skip')} Следующая</button>
-                </div>
-                <div class="sd-order-scroll" id="sd-order-scroll">
-                    <div class="sd-order" id="sd-order"></div>
-                    <div class="sd-order-empty is-hidden" id="sd-order-empty">Активных соцсетей нет — включите платформу и заполните ссылку.</div>
-                </div>
-            </div>
-
-            <div class="sd-actions">
-                <button class="sd-btn sd-btn-ghost" id="sd-reset" type="button">${ic('trash')} Сбросить виджет к настройкам по умолчанию</button>
-            </div>
-
-            <div class="sd-cmds">
-                <div class="sd-cmds-head">${ic('twitch')} <span>Команды чата для модераторов — клик копирует</span></div>
-                <div class="sd-chips">${chips}</div>
-            </div>
-        </section>
-    </div>
-    <div class="sd-toasts" id="sd-toasts"></div>
+<section class="sd-card card">
+<header class="sd-head">
+<div class="sd-head-left">
+<h3 class="sd-title">${ic('sync')} Ротатор соцсетей</h3>
+<span class="sd-badge" id="sd-badge-server">СЕРВЕР</span>
+<span class="sd-badge" id="sd-badge-state">НА ЭКРАНЕ</span>
+<span class="sd-badge" id="sd-badge-source">СИГНАЛ</span>
+</div>
+<div class="sd-head-right">
+<label class="sd-toggle sd-toggle-head" title="Мастер-выключатель: показывать ротатор на стриме">
+<span>РОТАТОР ВКЛ.</span>
+<input type="checkbox" data-sd-key="isActive" ${active ? 'checked' : ''}>
+<div class="sd-track"></div>
+</label>
+<button class="sd-icon-btn" id="sd-refresh" type="button" title="Перезапустить превью виджета" aria-label="Перезапустить превью">${ic('sync')}</button>
+</div>
+</header>
+<div class="sd-stage" id="sd-stage">
+<div class="sd-stage-frame" id="sd-stage-frame"></div>
+<div class="sd-stage-loading" id="sd-stage-loading"><div class="sd-spinner"></div><span>Загружаю виджет…</span></div>
+<div class="sd-stage-off is-hidden" id="sd-stage-off">
+<div class="sd-stage-off-icon">${ic('noSignal')}</div>
+<div class="sd-stage-off-title" id="sd-off-title">Ротатор скрыт</div>
+<div class="sd-stage-off-sub" id="sd-off-sub">Виджет работает, но не показывается на стриме.</div>
+<button class="sd-btn sd-btn-primary" id="sd-off-show" type="button">${ic('power')} Показать на экране</button>
+</div>
+</div>
+<div class="sd-now" id="sd-now">
+<div class="sd-now-icon" id="sd-now-icon">${ic('noSignal')}</div>
+<div class="sd-now-body">
+<span class="sd-now-label">Сейчас на экране</span>
+<span class="sd-now-title" id="sd-now-title">Ожидание виджета</span>
+<span class="sd-now-handle" id="sd-now-handle">—</span>
+</div>
+<span class="sd-now-pos" id="sd-now-pos">${list.length} в списке</span>
+</div>
+</section>
+<div class="sd-grid">
+<section class="sd-net-panel">
+<header class="sd-panel-head">
+<div class="sd-panel-top">
+<span>Платформы</span>
+<span class="sd-badge" id="sd-net-count">0</span>
+</div>
+<div class="sd-panel-note">Порядок сверху вниз = порядок показа на стриме.</div>
+</header>
+<div class="sd-net-scroll" id="sd-net-scroll">
+<div class="sd-net-list" id="sd-net-list"></div>
+<div class="sd-net-empty is-hidden" id="sd-net-empty">
+${ic('globe')}
+<div class="sd-net-empty-title">Список пуст</div>
+<div class="sd-net-empty-sub">Добавьте первую платформу ниже — она сразу появится на стенде.</div>
+</div>
+</div>
+<footer class="sd-add-row">
+<div class="sd-select" id="sd-add-select">
+<button class="sd-select-btn" type="button" id="sd-add-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="Выбор платформы">
+<span class="sd-select-val" id="sd-add-val">Платформа</span>
+<span class="sd-caret" aria-hidden="true"></span>
+</button>
+<div class="sd-select-pop" id="sd-add-pop" role="listbox" aria-label="Доступные платформы" hidden></div>
+</div>
+<button class="sd-btn sd-btn-primary" id="sd-add-confirm" type="button">${ic('plus')} Добавить</button>
+</footer>
+</section>
+<section class="sd-panel">
+<div class="sd-block">
+<span class="sd-label">Интервал смены</span>
+<div class="sd-interval">
+<input type="range" id="sd-interval" min="3" max="120" step="1" value="${sliderVal}" style="--range-fill:${fill.toFixed(2)}%;" aria-label="Интервал смены, секунды">
+<input type="number" id="sd-interval-num" class="sd-num" min="3" max="600" step="1" value="${interval}" aria-label="Интервал смены числом">
+<span class="sd-unit">сек</span>
+</div>
+<div class="sd-cycle" id="sd-cycle">
+<div class="sd-cycle-track"><div class="sd-cycle-fill" id="sd-cycle-fill"></div></div>
+<span class="sd-cycle-left" id="sd-cycle-left">—</span>
+</div>
+</div>
+<div class="sd-block">
+<div class="sd-block-head">
+<span class="sd-label">Порядок показа</span>
+<button class="sd-btn sd-btn-ghost sd-btn-sm" id="sd-next" type="button">${ic('skip')} Следующая</button>
+</div>
+<div class="sd-order-scroll" id="sd-order-scroll">
+<div class="sd-order" id="sd-order"></div>
+<div class="sd-order-empty is-hidden" id="sd-order-empty">Активных соцсетей нет — включите платформу и заполните ссылку.</div>
+</div>
+</div>
+<div class="sd-actions">
+<button class="sd-btn sd-btn-ghost" id="sd-reset" type="button">${ic('trash')} Сбросить виджет к настройкам по умолчанию</button>
+</div>
+<div class="sd-cmds">
+<div class="sd-cmds-head">${ic('twitch')} <span>Команды чата для модераторов — клик копирует</span></div>
+<div class="sd-chips">${chips}</div>
+</div>
+</section>
+</div>
+<div class="sd-toasts" id="sd-toasts"></div>
 </div>`;
 }
 
