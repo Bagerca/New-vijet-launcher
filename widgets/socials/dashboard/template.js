@@ -24,7 +24,7 @@ export function renderTemplate(state) {
 
     const chips = CHAT_COMMANDS.map(item => `
 <button class="sd-chip" type="button" data-copy="${esc(item.copy)}" title="${esc(item.title)}">
-<span class="sd-chip-ic">${ic('copy')}</span><code>${esc(item.cmd)}</code>
+<span class="sd-chip-ic">${ic('copy')}</span><code>${esc(item.cmd)}</code>р
 </button>`).join('');
 
     return `
@@ -44,7 +44,7 @@ export function renderTemplate(state) {
                     <div class="sd-track"></div>
                 </label>
                 <button class="sd-icon-btn" id="sd-refresh" type="button" title="Перезапустить превью виджета" aria-label="Перезапустить превью">${ic('sync')}</button>
-            </div>
+            </diрррv>
         </header>
 
         <div class="sd-stage" id="sd-stage">

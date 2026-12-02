@@ -1,4 +1,4 @@
-/* ФАЙЛ: main.js — v2 (Electron-точка входа + IPC режимов сцен «Раздельно ↔ Слои») */
+/* ФАЙЛ: main.js — v3 (+ IPC обложек своих медиа-карточек) */
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -7,12 +7,10 @@ const serverManager = require('./backend/serverManager');
 const obsManager = require('./backend/obsManager');
 const updateManager = require('./backend/updateManager');
 const externalSources = require('./backend/externalSources');
-
+const mediaCovers = require('./backend/mediaCovers');
 app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
 app.setPath('userData', path.join(__dirname, '.electron-data'));
-
 let mainWindow;
-
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1080, height: 750, minWidth: 900, minHeight: 650,
@@ -21,17 +19,10 @@ function createWindow() {
   });
   mainWindow.loadFile('index.html');
 }
-
 function sendLog(message, type = 'info') {
   console.log(`[${type.toUpperCase()}] ${message}`);
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('obs-log', { message, type });
 }
-
-/**
- * Рассылает актуальный статус слоёв в интерфейс.
- * Вызывается после любых операций, которые могут изменить режим сцен,
- * чтобы Дашборд не показывал устаревший режим.
- */
 function pushCompositeStatus() {
   try {
     if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -41,7 +32,6 @@ function pushCompositeStatus() {
     console.warn('[Composite] Статус не отправлен в интерфейс:', e.message);
   }
 }
-
 app.whenReady().then(() => {
   serverManager.startServers();
   createWindow();
@@ -50,37 +40,29 @@ app.whenReady().then(() => {
   });
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
-
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-
 ipcMain.handle('get-config', () => configManager.getConfig());
-
 ipcMain.handle('save-config', (event, newConfig) => {
   configManager.saveConfig(newConfig);
   serverManager.broadcastToWidgets({ event: 'CONFIG_UPDATED', data: newConfig });
   return { status: 'ok' };
 });
-
 ipcMain.handle('select-obs-path', async () => {
   const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
     title: 'Выберите файл obs64.exe', properties: ['openFile'], filters: [{ name: 'Executable', extensions: ['exe'] }]
   });
   return (canceled || filePaths.length === 0) ? null : filePaths[0];
 });
-
 ipcMain.handle('setup-obs', async (event, customPath) => {
   try {
-    // Авто-настройка сама разбирает слои (ensureSplitInside) — режим станет «Раздельно».
     return await obsManager.runObsSetup(customPath, sendLog, serverManager.PORT_HTTP);
   } finally {
     pushCompositeStatus();
   }
 });
-
 ipcMain.handle('get-local-ip', () => serverManager.getLocalIP());
 ipcMain.handle('toggle-tunnel', async () => await serverManager.toggleTunnel());
 ipcMain.handle('get-tunnel-status', () => serverManager.getTunnelStatus());
-
 ipcMain.handle('export-layout', async () => {
   const layoutData = await obsManager.exportLayout(sendLog);
   if (!layoutData) return { status: 'error', message: 'Не удалось получить данные из OBS' };
@@ -93,8 +75,7 @@ ipcMain.handle('export-layout', async () => {
     return { status: 'ok', filePath };
   } catch (err) { return { status: 'error', message: err.message }; }
 });
-
-// === IPC: ВНЕШНИЕ ИСТОЧНИКИ (локальный ключ стримера, в репозиторий не попадает) ===
+// === IPC: ВНЕШНИЕ ИСТОЧНИКИ ===
 ipcMain.handle('external-status', () => {
   try {
     return externalSources.getStatus();
@@ -103,7 +84,6 @@ ipcMain.handle('external-status', () => {
     return { supported: true, exists: false, ok: false, enabled: false, count: 0, activeCount: 0, sources: [], scenes: [], errors: [e.message], warnings: [] };
   }
 });
-
 ipcMain.handle('external-create', () => {
   try {
     const res = externalSources.createFromExample();
@@ -115,7 +95,6 @@ ipcMain.handle('external-create', () => {
     return { status: 'error', message: e.message };
   }
 });
-
 ipcMain.handle('external-import', (event, text, fileName) => {
   try {
     const safeName = String(fileName || '').slice(0, 120);
@@ -125,7 +104,7 @@ ipcMain.handle('external-import', (event, text, fileName) => {
       (res.warnings || []).forEach(w => sendLog(`Импорт ключа: ${w}`, 'warn'));
     } else {
       sendLog(`Импорт ключа отклонён: ${res.message || 'неизвестная ошибка'}`, 'error');
-      (res.errors || []).slice(0, 5).forEach(err => sendLog(`Импорт ключа: ${err}`, 'error'));
+      (res.errors || []).slice(0, 5).forEach(err => sendLog(`Ошибка импорта: ${err}`, 'error'));
     }
     return res;
   } catch (e) {
@@ -133,7 +112,6 @@ ipcMain.handle('external-import', (event, text, fileName) => {
     return { status: 'error', message: e.message };
   }
 });
-
 ipcMain.handle('external-reveal', async () => {
   try {
     if (fs.existsSync(externalSources.FILE_PATH)) {
@@ -149,30 +127,41 @@ ipcMain.handle('external-reveal', async () => {
     return { status: 'error', message: e.message };
   }
 });
-
 ipcMain.handle('external-apply', async (event, customPath) => await obsManager.runExternalApply(customPath, sendLog));
-
+// === IPC: ОБЛОЖКИ СВОИХ МЕДИА-КАРТОЧЕК ===
+ipcMain.handle('media-cover-save', (event, payload) => {
+  try {
+    return mediaCovers.saveCover(payload && payload.dataUrl, payload && payload.name);
+  } catch (e) {
+    console.error('[MediaCovers] IPC save:', e);
+    return { status: 'error', message: e.message };
+  }
+});
+ipcMain.handle('media-cover-delete', (event, relPath) => {
+  try {
+    return mediaCovers.deleteCover(relPath);
+  } catch (e) {
+    console.error('[MediaCovers] IPC delete:', e);
+    return { status: 'error', message: e.message };
+  }
+});
 // === IPC: ОБНОВЛЕНИЕ ЯДРА ===
 ipcMain.handle('check-updates', async () => {
   const conf = configManager.getConfig();
   return await updateManager.checkForUpdates(conf.githubRepo || null);
 });
-
 ipcMain.handle('start-update', async (event, downloadUrl) => await updateManager.performUpdate(downloadUrl, (status) => {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('update-progress', status);
 }));
-
 // === IPC: ПАК СЦЕН И ГОРЯЧИЙ РЕФРЕШ OBS ===
 ipcMain.handle('pack-status', () => {
   try { return serverManager.getPackStatus(); }
   catch (e) { return { installedVersion: null, baselineVersion: '1.0.0', canRollback: false, error: e.message }; }
 });
-
 ipcMain.handle('pack-check', async () => {
   try { return await serverManager.checkPackUpdate(); }
   catch (e) { return { hasUpdate: false, error: e.message }; }
 });
-
 ipcMain.handle('pack-apply', async (event, opts) => {
   sendLog(`Обновление пака сцен до v${(opts && opts.version) || '?'}...`, 'info');
   const result = await serverManager.applyPackUpdate(opts || {}, (status) => {
@@ -181,18 +170,13 @@ ipcMain.handle('pack-apply', async (event, opts) => {
   sendLog(result.success ? `Пак сцен v${result.version} установлен. Сцены перезагружаются.` : `Ошибка пака сцен: ${result.error}`, result.success ? 'success' : 'error');
   return result;
 });
-
 ipcMain.handle('pack-rollback', async () => {
   const result = await serverManager.rollbackPack();
-  sendLog(result.success ? `Откат пака сцен → v${result.version}` : `Откат не выполнен: ${result.error}`, result.success ? 'success' : 'warn');
+  sendLog(result.success ? `Откат пака сцен → v${result.version}` : 'Откат не выполнен.', result.success ? 'success' : 'warn');
   return result;
 });
-
 ipcMain.handle('scenes-refresh', async (event, payload) => await serverManager.refreshScenes(payload || {}));
-
 // === IPC: РЕЖИМЫ СЦЕН «РАЗДЕЛЬНО ↔ СЛОИ» ===
-// Раздельно: 18 отдельных браузер-источников, всё двигается мышью в OBS.
-// Слои:      композитные страницы по живой раскладке OBS, меньше процессов и RAM.
 ipcMain.handle('composite-status', () => {
   try {
     return serverManager.getCompositeStatus();
@@ -205,7 +189,6 @@ ipcMain.handle('composite-status', () => {
     };
   }
 });
-
 ipcMain.handle('composite-assemble', async (event, customPath) => {
   sendLog('Собираю виджеты в слои по текущей раскладке OBS…', 'info');
   try {
@@ -224,7 +207,6 @@ ipcMain.handle('composite-assemble', async (event, customPath) => {
     pushCompositeStatus();
   }
 });
-
 ipcMain.handle('composite-disassemble', async (event, customPath) => {
   sendLog('Разбираю слои — возвращаю отдельные источники на их места…', 'info');
   try {

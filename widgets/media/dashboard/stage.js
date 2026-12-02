@@ -1,129 +1,181 @@
-/* ФАЙЛ: widgets/media/dashboard/stage.js — v2 (один тёмный стенд, живое превью виджета) */
+/* ФАЙЛ: widgets/shared/dashboardKit/stage.js — v2 (кэш размера стенда: scale() не читает layout на каждом тике) */
+import { icons } from '../../../js/utils/icons.js';
 
-const WIDGET_W = 520;
-const WIDGET_H = 220;
+const ic = (n) => (typeof icons[n] === 'function' ? icons[n]() : '');
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const LOAD_TIMEOUT = 6000;
 
-export class StageController {
-    constructor({ root, store, toast }) {
-        this.root = root;
-        this.store = store;
-        this.toast = toast;
-        this.iframe = null;
-        this.loaded = false;
-        this.resizeObs = null;
-        this.clickHandler = null;
-        this.loadTimer = null;
+/**
+ * cfg: {
+ *   id, mode: 'widget'|'scene', src, width, height, fit?,
+ *   ratio?, maxHeight?, minHeight?, requestAction?,
+ *   off: { title, sub, showLabel } | false,
+ *   mockHtml?, hudHtml?, onShow?
+ * }
+ */
+export function stageHtml(cfg) {
+  const mode = cfg.mode === 'scene' ? 'scene' : 'widget';
+  const style = `--dk-ratio:${cfg.ratio || '16 / 9'};--dk-max:${Number(cfg.maxHeight) || 360}px;--dk-min:${Number(cfg.minHeight) || 220}px;`;
+  const off = cfg.off === false ? '' : `
+<div class="dk-stage-off is-hidden" id="dk-stage-off">
+<div class="dk-stage-off-icon">${ic('noSignal')}</div>
+<div class="dk-stage-off-title">${esc(cfg.off?.title || 'Виджет скрыт')}</div>
+<div class="dk-stage-off-sub">${esc(cfg.off?.sub || 'Виджет работает, но не показывается на стриме.')}</div>
+<button class="dk-btn dk-btn-primary" type="button" data-dk-act="stage-show">${ic('power')} ${esc(cfg.off?.showLabel || 'Показать на экране')}</button>
+</div>`;
+  const body = mode === 'scene'
+    ? `
+<div class="dk-stage-inner" id="dk-stage-inner">
+${cfg.mockHtml ? `<div class="dk-stage-mock">${cfg.mockHtml}</div>` : ''}
+<div class="dk-frame-host" id="dk-stage-frame"></div>
+</div>`
+    : `<div class="dk-stage-frame" id="dk-stage-frame"></div>`;
+  return `
+<div class="dk-stage" id="dk-stage" data-mode="${mode}" style="${style}">
+${body}
+<div class="dk-stage-loading" id="dk-stage-loading"><div class="dk-spinner"></div><span>Загружаю виджет…</span></div>
+${off}
+${cfg.hudHtml ? `<div class="dk-stage-hud">${cfg.hudHtml}</div>` : ''}
+</div>`;
+}
+
+export class DashboardStage {
+  constructor({ store, toast, cfg }) {
+    this.store = store;
+    this.toast = toast;
+    this.cfg = cfg || {};
+    this.mode = this.cfg.mode === 'scene' ? 'scene' : 'widget';
+    this.root = null;
+    this.iframe = null;
+    this.loaded = false;
+    this.resizeObs = null;
+    this.loadTimer = null;
+    this._click = null;
+    // perf-кэш: не пересчитываем transform, если размер и цель не менялись
+    this._sw = null; this._sh = null; this._target = null;
+  }
+
+  mount(root) {
+    this.root = root;
+    this._click = (e) => {
+      const btn = e.target.closest('[data-dk-act="stage-show"]');
+      if (!btn || btn.disabled) return;
+      e.preventDefault();
+      try {
+        if (typeof this.cfg.onShow === 'function') this.cfg.onShow();
+      } catch (err) {
+        console.error('[Kit:stage] onShow упал:', err);
+        this.toast?.error('Настройка не сохранилась.');
+      }
+    };
+    root.addEventListener('click', this._click);
+    const stage = document.getElementById('dk-stage');
+    this.resizeObs = new ResizeObserver(() => this.scale());
+    if (stage) this.resizeObs.observe(stage);
+    this.createIframe();
+    console.log(`[Kit:stage] смонтирован (${this.cfg.id}, ${this.mode})`);
+  }
+
+  unmount() {
+    if (this.root && this._click) this.root.removeEventListener('click', this._click);
+    if (this.resizeObs) { this.resizeObs.disconnect(); this.resizeObs = null; }
+    this.destroyIframe();
+    this.root = null;
+  }
+
+  refresh() {
+    this.destroyIframe();
+    this.createIframe();
+  }
+
+  createIframe() {
+    if (this.iframe) return;
+    const frame = document.getElementById('dk-stage-frame');
+    if (!frame) return;
+    this.loaded = false;
+    const loading = document.getElementById('dk-stage-loading');
+    if (loading) loading.classList.remove('is-hidden');
+    const f = document.createElement('iframe');
+    f.id = 'dk-preview-iframe';
+    f.className = 'dk-iframe';
+    f.title = `Превью: ${this.cfg.title || this.cfg.id || 'виджет'}`;
+    f.setAttribute('scrolling', 'no');
+    f.src = `${this.cfg.src}?preview=1&cb=${Date.now()}`;
+    f.onload = () => {
+      if (this.iframe !== f) return;
+      this.loaded = true;
+      const l = document.getElementById('dk-stage-loading');
+      if (l) l.classList.add('is-hidden');
+      this.scale();
+      if (this.cfg.requestAction) {
+        try { this.store.broadcastAction(this.cfg.requestAction, {}); } catch (e) {}
+      }
+    };
+    f.onerror = () => {
+      if (this.iframe !== f) return;
+      const l = document.getElementById('dk-stage-loading');
+      if (l) l.classList.add('is-hidden');
+      this.toast?.error('Не удалось загрузить превью виджета.');
+    };
+    frame.appendChild(f);
+    this.iframe = f;
+    clearTimeout(this.loadTimer);
+    this.loadTimer = setTimeout(() => {
+      if (!this.loaded) {
+        const l = document.getElementById('dk-stage-loading');
+        if (l) l.classList.add('is-hidden');
+      }
+    }, LOAD_TIMEOUT);
+    this.scale();
+  }
+
+  destroyIframe() {
+    clearTimeout(this.loadTimer);
+    this.loadTimer = null;
+    if (this.iframe) {
+      const f = this.iframe;
+      this.iframe = null;
+      try { f.src = 'about:blank'; } catch (e) {}
+      f.remove();
     }
+    document.querySelectorAll('iframe#dk-preview-iframe').forEach(f => f.remove());
+    this.loaded = false;
+    this._sw = null; this._sh = null; this._target = null;
+  }
 
-    mount() {
-        this.clickHandler = (e) => this._onClick(e);
-        this.root.addEventListener('click', this.clickHandler);
-        const stage = document.getElementById('md-stage');
-        this.resizeObs = new ResizeObserver(() => this.scale());
-        if (stage) this.resizeObs.observe(stage);
-        this.createIframe();
+  scale() {
+    const stage = document.getElementById('dk-stage');
+    if (!stage) return;
+    const w = stage.clientWidth;
+    const h = stage.clientHeight;
+    if (w <= 0 || h <= 0) return;
+    const target = this.mode === 'scene' ? document.getElementById('dk-stage-inner') : this.iframe;
+    if (!target) return;
+    // Размер и цель не изменились — transform уже выставлен, layout не трогаем.
+    if (this._sw === w && this._sh === h && this._target === target) return;
+    this._sw = w; this._sh = h; this._target = target;
+    const W = Number(this.cfg.width) || 1920;
+    const H = Number(this.cfg.height) || 1080;
+    if (this.mode === 'scene') {
+      const s = Math.min(w / W, h / H) * (Number(this.cfg.fit) || 0.97);
+      target.style.width = `${W}px`;
+      target.style.height = `${H}px`;
+      target.style.transform = `translate(-50%, -50%) scale(${s.toFixed(4)})`;
+    } else {
+      const s = Math.min(w / W, h / H) * (Number(this.cfg.fit) || 0.92);
+      target.style.width = `${W}px`;
+      target.style.height = `${H}px`;
+      target.style.transform = `translate(-50%, -50%) scale(${s.toFixed(4)})`;
     }
+  }
 
-    unmount() {
-        if (this.clickHandler) this.root.removeEventListener('click', this.clickHandler);
-        if (this.resizeObs) this.resizeObs.disconnect();
-        this.destroyIframe();
-    }
-
-    _onClick(e) {
-        const t = e.target;
-
-        if (t.closest('#md-refresh')) {
-            e.preventDefault();
-            const btn = document.getElementById('md-refresh');
-            if (btn) { btn.classList.add('is-spin'); setTimeout(() => btn.classList.remove('is-spin'), 900); }
-            this.destroyIframe();
-            this.createIframe();
-            this.toast.info('Превью перезапущено.');
-            return;
-        }
-
-        if (t.closest('#md-stage-show')) {
-            e.preventDefault();
-            this.store.updateConfig({ widgets: { media: { isActive: true } } });
-            this.toast.success('Карточка снова на экране.');
-        }
-    }
-
-    createIframe() {
-        if (this.iframe) return;
-        const frame = document.getElementById('md-stage-frame');
-        if (!frame) return;
-        this.loaded = false;
-        const loading = document.getElementById('md-stage-loading');
-        if (loading) loading.classList.remove('is-hidden');
-
-        const f = document.createElement('iframe');
-        f.id = 'md-preview-iframe';
-        f.className = 'md-iframe';
-        f.title = 'Превью карточки активности';
-        f.setAttribute('scrolling', 'no');
-        // Относительный путь: работает и в Electron (file://), и по http.
-        f.src = `widgets/media/index.html?preview=1&cb=${Date.now()}`;
-        f.onload = () => {
-            if (this.iframe !== f) return;
-            this.loaded = true;
-            const l = document.getElementById('md-stage-loading');
-            if (l) l.classList.add('is-hidden');
-            this.scale();
-        };
-        f.onerror = () => {
-            if (this.iframe !== f) return;
-            const l = document.getElementById('md-stage-loading');
-            if (l) l.classList.add('is-hidden');
-            this.toast.error('Не удалось загрузить превью виджета.');
-        };
-        frame.appendChild(f);
-        this.iframe = f;
-
-        clearTimeout(this.loadTimer);
-        this.loadTimer = setTimeout(() => {
-            if (!this.loaded) {
-                const l = document.getElementById('md-stage-loading');
-                if (l) l.classList.add('is-hidden');
-            }
-        }, 6000);
-
-        this.scale();
-    }
-
-    destroyIframe() {
-        clearTimeout(this.loadTimer);
-        if (this.iframe) {
-            const f = this.iframe;
-            this.iframe = null;
-            try { f.src = 'about:blank'; } catch (e) {}
-            f.remove();
-        }
-        document.querySelectorAll('iframe#md-preview-iframe').forEach(f => f.remove());
-        this.loaded = false;
-    }
-
-    scale() {
-        const stage = document.getElementById('md-stage');
-        if (!stage || !this.iframe) return;
-        const s = Math.min(stage.clientWidth / WIDGET_W, stage.clientHeight / WIDGET_H) * 0.92;
-        this.iframe.style.transform = `translate(-50%, -50%) scale(${s.toFixed(4)})`;
-    }
-
-    evaluate(state) {
-        const c = state.config.widgets.media || {};
-        const active = c.isActive === true || String(c.isActive) === 'true';
-
-        const stage = document.getElementById('md-stage');
-        if (stage) stage.classList.toggle('is-off', !active);
-
-        const hidden = document.getElementById('md-stage-hidden');
-        if (hidden) hidden.classList.toggle('is-hidden', active);
-
-        const loading = document.getElementById('md-stage-loading');
-        if (loading && this.loaded) loading.classList.add('is-hidden');
-
-        this.scale();
-    }
+  evaluate(visible) {
+    const stage = document.getElementById('dk-stage');
+    if (stage) stage.classList.toggle('is-off', !visible);
+    const off = document.getElementById('dk-stage-off');
+    if (off) off.classList.toggle('is-hidden', Boolean(visible));
+    const loading = document.getElementById('dk-stage-loading');
+    if (loading && this.loaded) loading.classList.add('is-hidden');
+    this.scale();
+  }
 }

@@ -1,152 +1,82 @@
-/* ФАЙЛ: widgets/media/dashboard/template.js — v2 (без лишних переключателей, свой select) */
-import { icons } from '../../../js/utils/icons.js';
-import { SORT_OPTIONS } from './library.js';
+/* ФАЙЛ: widgets/socials/dashboard/template.js — v2 (kit: шапка + стенд + модалка команд; панели без дублей) */
+import { headerHtml, stageHtml } from '../../shared/dashboardKit/index.js';
+import { normalizeNetworks, intervalFrom } from '../networks.js';
+import { ic, esc, HEADER_CFG, STAGE_CFG, socialsOf } from './constants.js';
 
-const ic = (n) => (typeof icons[n] === 'function' ? icons[n]() : '');
-const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
-export function renderTemplate(state, params) {
-    const c = state.config.widgets.media || {};
-    const active = c.isActive === true || String(c.isActive) === 'true';
-    const autoColor = c.autoColor === undefined ? true : (c.autoColor === true || String(c.autoColor) === 'true');
-    const accent = c.accentColor || '#ff4d85';
-    const badge = c.badgeText || '';
-    const yt = c.ytLink || '';
-
-    const cat = params?.cat === 'series' ? 'series' : 'game';
-    const sort = SORT_OPTIONS.some(s => s.id === params?.sort) ? params.sort : 'title';
-    const sortLabel = (SORT_OPTIONS.find(s => s.id === sort) || SORT_OPTIONS[0]).label;
-
-    const catBtn = (id, label, icon) => `
-<button class="md-seg-btn ${cat === id ? 'is-active' : ''}" type="button" data-md-cat="${id}" aria-pressed="${cat === id}">
-${ic(icon)} ${label}
-</button>`;
-
-    const sortOptions = SORT_OPTIONS.map(s => `
-<button class="md-sort-opt ${s.id === sort ? 'is-active' : ''}" type="button" role="option" data-value="${s.id}" aria-selected="${s.id === sort}">${esc(s.label)}</button>`).join('');
-
-    return `
-<div class="md-main" id="md-main">
-    <section class="md-card card">
-        <header class="md-head">
-            <div class="md-head-left">
-                <h3 class="md-title">${ic('eye')} Карточка активности</h3>
-                <span class="md-badge" id="md-badge-server">СЕРВЕР</span>
-                <span class="md-badge" id="md-badge-state">НА ЭКРАНЕ</span>
-            </div>
-            <div class="md-head-right">
-                <label class="md-toggle md-toggle-head" title="Мастер-выключатель: показывать карточку на стриме">
-                    <span>КАРТОЧКА ВКЛ.</span>
-                    <input type="checkbox" data-md-key="isActive" ${active ? 'checked' : ''}>
-                    <div class="md-track"></div>
-                </label>
-                <button class="md-icon-btn" id="md-refresh" type="button" title="Перезапустить превью виджета" aria-label="Перезапустить превью">${ic('sync')}</button>
-            </div>
-        </header>
-
-        <div class="md-stage" id="md-stage">
-            <div class="md-stage-frame" id="md-stage-frame"></div>
-            <div class="md-stage-loading" id="md-stage-loading"><div class="md-spinner"></div><span>Загружаю виджет…</span></div>
-            <div class="md-stage-hidden is-hidden" id="md-stage-hidden">
-                <div class="md-stage-hidden-icon">${ic('noSignal')}</div>
-                <div class="md-stage-hidden-title">Карточка скрыта</div>
-                <div class="md-stage-hidden-sub">Виджет работает, но не показывается на стриме.</div>
-                <button class="md-btn md-btn-primary" id="md-stage-show" type="button">${ic('power')} Показать на экране</button>
-            </div>
-        </div>
-
-        <div class="md-now" id="md-now">
-            <div class="md-now-cover">
-                <img id="md-now-cover" alt="">
-                <span class="md-now-fallback" id="md-now-fallback">??</span>
-            </div>
-            <div class="md-now-body">
-                <span class="md-now-label">Сейчас на экране</span>
-                <span class="md-now-title" id="md-now-title">Ничего не выбрано</span>
-                <span class="md-now-meta" id="md-now-meta">Выберите игру или вставьте ссылку</span>
-            </div>
-            <span class="md-now-source" id="md-now-source">—</span>
-        </div>
-    </section>
-
-    <div class="md-grid">
-        <section class="md-panel">
-            <div class="md-block md-yt" id="md-yt-block">
-                <label class="md-label" for="md-yt-input">Реакция на видео — ссылка YouTube</label>
-                <div class="md-input-row">
-                    <input type="text" id="md-yt-input" value="${esc(yt)}" placeholder="https://youtu.be/... или ID видео">
-                    <button class="md-btn md-btn-primary" id="md-yt-apply" type="button">${ic('play')} Показать</button>
-                </div>
-                <div class="md-yt-preview" id="md-yt-preview">
-                    <img id="md-yt-thumb" alt="">
-                    <div class="md-yt-info">
-                        <span class="md-yt-id" id="md-yt-id">—</span>
-                        <span class="md-yt-note" id="md-yt-error">Вставьте ссылку — карточка переключится в режим реакции.</span>
-                    </div>
-                    <button class="md-btn md-btn-ghost" id="md-yt-clear" type="button" title="Убрать ссылку и вернуться к библиотеке">${ic('trash')} Убрать</button>
-                </div>
-            </div>
-
-            <div class="md-block">
-                <span class="md-label">Оформление</span>
-                <label class="md-toggle">
-                    <span>Авто-цвет из медиа<em class="md-toggle-note">берётся из обложки / YouTube</em></span>
-                    <input type="checkbox" data-md-key="autoColor" ${autoColor ? 'checked' : ''}>
-                    <div class="md-track"></div>
-                </label>
-                <div class="md-color-row ${autoColor ? 'is-disabled' : ''}" id="md-color-row">
-                    <span>Свой цвет акцента</span>
-                    <span class="md-color-hex" id="md-color-hex">${autoColor ? 'АВТО' : esc(accent)}</span>
-                    <input type="color" class="md-color-input" data-md-key="accentColor" value="${esc(accent)}" ${autoColor ? 'disabled' : ''} aria-label="Свой цвет акцента">
-                </div>
-                <div class="md-field">
-                    <label class="md-field-label" for="md-badge-input">Своя подпись бейджа</label>
-                    <input type="text" id="md-badge-input" data-md-key="badgeText" value="${esc(badge)}" placeholder="Авто: СЕЙЧАС ИГРАЕМ" maxlength="40">
-                </div>
-            </div>
-
-            <div class="md-actions">
-                <button class="md-btn md-btn-ghost" id="md-reset" type="button">${ic('trash')} Сбросить виджет к настройкам по умолчанию</button>
-            </div>
-
-            <div class="md-hint">${ic('twitch')} Команда модератора: <code>!media cs2</code> · <code>!media on</code> · <code>!media off</code> · <code>!media &lt;ссылка&gt;</code></div>
-        </section>
-
-        <section class="md-lib-panel">
-            <header class="md-lib-header">
-                <div class="md-lib-top">
-                    <span>Библиотека медиа</span>
-                    <span class="md-badge" id="md-lib-count">0</span>
-                </div>
-                <div class="md-lib-tools">
-                    <div class="md-search">
-                        ${ic('search')}
-                        <input type="text" id="md-lib-search" placeholder="Поиск: название, ID, жанр…" aria-label="Поиск по библиотеке">
-                    </div>
-                    <div class="md-sort" id="md-sort" data-value="${sort}">
-                        <button class="md-sort-btn" type="button" id="md-sort-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="Сортировка библиотеки">
-                            <span class="md-sort-val" id="md-sort-val">${esc(sortLabel)}</span>
-                            <span class="md-sort-caret" aria-hidden="true"></span>
-                        </button>
-                        <div class="md-sort-pop" id="md-sort-pop" role="listbox" aria-label="Порядок сортировки" hidden>${sortOptions}</div>
-                    </div>
-                </div>
-                <div class="md-segment" role="group" aria-label="Категория библиотеки">
-                    ${catBtn('game', 'Игры', 'alert_game')}
-                    ${catBtn('series', 'Кино', 'alert_movie')}
-                </div>
-            </header>
-            <div class="md-lib-scroll" id="md-lib-scroll">
-                <div class="md-lib-grid" id="md-lib-grid"></div>
-                <div class="md-lib-empty is-hidden" id="md-lib-empty">
-                    ${ic('search')}
-                    <div class="md-lib-empty-title">Ничего не найдено</div>
-                    <div class="md-lib-empty-sub">Попробуйте другой запрос или сбросьте поиск.</div>
-                    <button class="md-btn md-btn-ghost" id="md-lib-reset" type="button">Сбросить поиск</button>
-                </div>
-            </div>
-        </section>
-    </div>
-    <div class="md-toasts" id="md-toasts"></div>
+export function renderTemplate(state) {
+  const c = socialsOf(state);
+  const interval = intervalFrom(c);
+  const list = normalizeNetworks(c);
+  const sliderVal = Math.max(3, Math.min(120, interval));
+  const fill = ((sliderVal - 3) / 117) * 100;
+  return `
+<div class="sd-main" id="sd-main">
+<section class="sd-card card">
+${headerHtml(HEADER_CFG, state)}
+${stageHtml(STAGE_CFG)}
+<div class="sd-now" id="sd-now">
+<div class="sd-now-icon" id="sd-now-icon">${ic('noSignal')}</div>
+<div class="sd-now-body">
+<span class="sd-now-label">Сейчас на экране</span>
+<span class="sd-now-title" id="sd-now-title">Ожидание виджета</span>
+<span class="sd-now-handle" id="sd-now-handle">—</span>
+</div>
+<span class="sd-now-pos" id="sd-now-pos">${list.length} в списке</span>
+</div>
+</section>
+<div class="sd-grid">
+<section class="sd-net-panel">
+<header class="sd-panel-head">
+<div class="sd-panel-top">
+<span>Платформы</span>
+<span class="sd-badge" id="sd-net-count">0</span>
+</div>
+<div class="sd-panel-note">Порядок сверху вниз = порядок показа на стриме.</div>
+</header>
+<div class="sd-net-scroll" id="sd-net-scroll">
+<div class="sd-net-list" id="sd-net-list"></div>
+<div class="sd-net-empty is-hidden" id="sd-net-empty">
+${ic('globe')}
+<div class="sd-net-empty-title">Список пуст</div>
+<div class="sd-net-empty-sub">Добавьте первую платформу ниже — она сразу появится на стенде.</div>
+</div>
+</div>
+<footer class="sd-add-row">
+<div class="sd-select" id="sd-add-select">
+<button class="sd-select-btn" type="button" id="sd-add-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="Выбор платформы">
+<span class="sd-select-val" id="sd-add-val">Платформа</span>
+<span class="sd-caret" aria-hidden="true"></span>
+</button>
+<div class="sd-select-pop" id="sd-add-pop" role="listbox" aria-label="Доступные платформы" hidden></div>
+</div>
+<button class="sd-btn sd-btn-primary" id="sd-add-confirm" type="button">${ic('plus')} Добавить</button>
+</footer>
+</section>
+<section class="sd-panel">
+<div class="sd-block">
+<span class="sd-label">Интервал смены</span>
+<div class="sd-interval">
+<input type="range" id="sd-interval" min="3" max="120" step="1" value="${sliderVal}" style="--range-fill:${fill.toFixed(2)}%;" aria-label="Интервал смены, секунды">
+<input type="number" id="sd-interval-num" class="sd-num" min="3" max="600" step="1" value="${interval}" aria-label="Интервал смены числом">
+<span class="sd-unit">сек</span>
+</div>
+<div class="sd-cycle" id="sd-cycle">
+<div class="sd-cycle-track"><div class="sd-cycle-fill" id="sd-cycle-fill"></div></div>
+<span class="sd-cycle-left" id="sd-cycle-left">—</span>
+</div>
+</div>
+<div class="sd-block">
+<div class="sd-block-head">
+<span class="sd-label">Порядок показа</span>
+<button class="sd-btn sd-btn-ghost sd-btn-sm" id="sd-next" type="button">${ic('skip')} Следующая</button>
+</div>
+<div class="sd-order-scroll" id="sd-order-scroll">
+<div class="sd-order" id="sd-order"></div>
+<div class="sd-order-empty is-hidden" id="sd-order-empty">Активных соцсетей нет — включите платформу и заполните ссылку.</div>
+</div>
+</div>
+</section>
+</div>
+<div class="sd-toasts" id="sd-toasts"></div>
 </div>`;
 }

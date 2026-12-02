@@ -176,7 +176,8 @@
       "accentColor": "#ff4d85",
       "badgeText": "",
       "type": "lib",
-      "query": "CS2"
+      "query": "CS2",
+      "custom": []
     },
     "uptime": {
       "isActive": true,

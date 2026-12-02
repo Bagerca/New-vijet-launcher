@@ -1,6 +1,17 @@
-/* ФАЙЛ: css/views/widgets-v2.css — v3 (экран стал основным: BETA-шильдик заменён счётчиком модулей) */
-.v2-layout { display: flex; gap: var(--space-md); height: calc(100vh - 80px); }
-.v2-sidebar { width: 260px; flex-shrink: 0; display: flex; flex-direction: column; padding: 16px 8px; overflow-y: auto; margin-bottom: 0; }
+/* ФАЙЛ: css/views/widgets-v2.css — v5 (прямые левые углы верхней универсальной карточки; селекторы устойчивы к v2-fade) */
+
+/* Экран Оверлеев занимает почти всю высоту: убираем лишний воздух сверху/снизу.
+   :has поддерживается Chromium (Electron 29+). */
+.main-wrapper:has(.v2-layout) { padding-top: 12px; padding-bottom: 12px; }
+
+.v2-layout { display: flex; gap: var(--space-sm); height: calc(100vh - 24px); }
+
+/* Список виджетов: правые углы прямые (стык со страницей). */
+.v2-sidebar {
+  width: 260px; flex-shrink: 0; display: flex; flex-direction: column;
+  padding: 16px 8px; overflow-y: auto; margin-bottom: 0;
+  border-top-right-radius: 0; border-bottom-right-radius: 0;
+}
 .v2-sidebar::-webkit-scrollbar { width: 8px; }
 .v2-sidebar::-webkit-scrollbar-track { background: var(--bg-app); border-radius: 5px; }
 .v2-sidebar::-webkit-scrollbar-thumb { background: var(--border-hover); border-radius: 5px; }
@@ -11,16 +22,16 @@
 .v2-nav-list { display: flex; flex-direction: column; gap: 12px; }
 .v2-nav-group { display: flex; flex-direction: column; gap: 4px; }
 .v2-nav-group-title {
-display: flex; align-items: center; justify-content: space-between; gap: 8px;
-padding: 6px 12px 4px;
-font-size: 9.5px; font-weight: 900; letter-spacing: 1.2px; text-transform: uppercase;
-color: var(--text-muted);
-border-bottom: 1px solid var(--border-subtle);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 12px 4px;
+  font-size: 9.5px; font-weight: 900; letter-spacing: 1.2px; text-transform: uppercase;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-subtle);
 }
 .v2-nav-group-title em {
-font-style: normal; font-family: var(--font-mono); font-size: 9.5px; font-weight: 800;
-padding: 1px 6px; border-radius: var(--radius-full);
-background: var(--bg-input); border: 1px solid var(--border-subtle); color: var(--text-muted);
+  font-style: normal; font-family: var(--font-mono); font-size: 9.5px; font-weight: 800;
+  padding: 1px 6px; border-radius: var(--radius-full);
+  background: var(--bg-input); border: 1px solid var(--border-subtle); color: var(--text-muted);
 }
 .v2-nav-group-items { display: flex; flex-direction: column; gap: 4px; }
 .v2-nav-item { padding: 10px 12px; border-radius: var(--radius-sm); color: var(--text-secondary); text-decoration: none; font-weight: 500; transition: all 0.2s; border: 1px solid transparent; }
@@ -30,7 +41,22 @@ background: var(--bg-input); border: 1px solid var(--border-subtle); color: var(
 .v2-dot-on { background: var(--color-success); box-shadow: 0 0 6px var(--color-success); }
 .v2-legend { margin-top: auto; padding: 12px; font-size: 11px; line-height: 1.6; color: var(--text-muted); border-top: 1px solid var(--border-subtle); }
 .v2-legend b { color: var(--text-secondary); font-weight: 700; }
+
 .v2-main-area { flex: 1; position: relative; min-width: 0; }
+
+/* Страница виджета: левые углы прямые, зеркально списку.
+   ВНИМАНИЕ: роутер добавляет корню дашборда класс v2-fade, поэтому
+   селекторы вида [class$="-main"] ломаются (class="md-main v2-fade").
+   Используем подстрочные [class*="-main"] / [class*="-grid"] — они
+   переживают любые добавленные классы и покрывают ВСЕ дашборды,
+   включая верхнюю универсальную карточку (шапка + стенд + «сейчас»). */
+.v2-main-area [class*="-main"] > .card,
+.v2-main-area [class*="-grid"] > *,
+.v2-main-area .v2-err {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
 .v2-skeleton { height: 100%; display: flex; flex-direction: column; gap: var(--space-md); }
 .v2-sk { border-radius: var(--radius-md); background: linear-gradient(100deg, var(--bg-surface) 30%, var(--bg-surface-hover) 50%, var(--bg-surface) 70%); background-size: 200% 100%; animation: v2Sh 1.4s ease-in-out infinite; border: 1px solid var(--border-subtle); }
 @keyframes v2Sh { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
@@ -46,13 +72,18 @@ background: var(--bg-input); border: 1px solid var(--border-subtle); color: var(
 #v2-dynamic-content svg { max-width: 64px; max-height: 64px; }
 .v2-fade { animation: v2FadeIn 0.3s ease; }
 @keyframes v2FadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
 @media (max-width: 1000px) {
-.v2-layout { flex-direction: column; height: auto; }
-.v2-sidebar { width: 100%; padding: 10px; }
-.v2-nav-list { flex-direction: row; flex-wrap: wrap; gap: 10px; }
-.v2-nav-group { flex: 1; min-width: 220px; }
-.v2-nav-group-items { flex-direction: row; flex-wrap: wrap; }
-.v2-nav-item { flex: 1; min-width: 160px; }
-.v2-legend { display: none; }
-.v2-main-area { min-height: 70vh; }
+  .main-wrapper:has(.v2-layout) { padding-top: var(--content-pad-y); padding-bottom: var(--content-pad-y); }
+  .v2-layout { flex-direction: column; height: auto; gap: var(--space-md); }
+  .v2-sidebar { width: 100%; padding: 10px; border-top-right-radius: var(--radius-md); border-bottom-right-radius: var(--radius-md); }
+  .v2-nav-list { flex-direction: row; flex-wrap: wrap; gap: 10px; }
+  .v2-nav-group { flex: 1; min-width: 220px; }
+  .v2-nav-group-items { flex-direction: row; flex-wrap: wrap; }
+  .v2-nav-item { flex: 1; min-width: 160px; }
+  .v2-legend { display: none; }
+  .v2-main-area { min-height: 70vh; }
+  .v2-main-area [class*="-main"] > .card,
+  .v2-main-area [class*="-grid"] > *,
+  .v2-main-area .v2-err { border-top-left-radius: var(--radius-md); border-bottom-left-radius: var(--radius-md); }
 }

@@ -1,0 +1,178 @@
+/* ФАЙЛ: widgets/shared/dashboardKit/stage.js — v1 (универсальный стенд: режимы widget/scene, loading/off, iframe настоящего виджета) */
+import { icons } from '../../../js/utils/icons.js';
+
+const ic = (n) => (typeof icons[n] === 'function' ? icons[n]() : '');
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const LOAD_TIMEOUT = 6000;
+
+/**
+ * cfg: {
+ *   id, mode: 'widget'|'scene', src, width, height, fit?,
+ *   ratio?, maxHeight?, minHeight?, requestAction?,
+ *   off: { title, sub, showLabel } | false,
+ *   mockHtml?, hudHtml?, onShow?
+ * }
+ */
+export function stageHtml(cfg) {
+  const mode = cfg.mode === 'scene' ? 'scene' : 'widget';
+  const style = `--dk-ratio:${cfg.ratio || '16 / 9'};--dk-max:${Number(cfg.maxHeight) || 360}px;--dk-min:${Number(cfg.minHeight) || 220}px;`;
+  const off = cfg.off === false ? '' : `
+<div class="dk-stage-off is-hidden" id="dk-stage-off">
+<div class="dk-stage-off-icon">${ic('noSignal')}</div>
+<div class="dk-stage-off-title">${esc(cfg.off?.title || 'Виджет скрыт')}</div>
+<div class="dk-stage-off-sub">${esc(cfg.off?.sub || 'Виджет работает, но не показывается на стриме.')}</div>
+<button class="dk-btn dk-btn-primary" type="button" data-dk-act="stage-show">${ic('power')} ${esc(cfg.off?.showLabel || 'Показать на экране')}</button>
+</div>`;
+  const body = mode === 'scene'
+    ? `
+<div class="dk-stage-inner" id="dk-stage-inner">
+${cfg.mockHtml ? `<div class="dk-stage-mock">${cfg.mockHtml}</div>` : ''}
+<div class="dk-frame-host" id="dk-stage-frame"></div>
+</div>`
+    : `<div class="dk-stage-frame" id="dk-stage-frame"></div>`;
+  return `
+<div class="dk-stage" id="dk-stage" data-mode="${mode}" style="${style}">
+${body}
+<div class="dk-stage-loading" id="dk-stage-loading"><div class="dk-spinner"></div><span>Загружаю виджет…</span></div>
+${off}
+${cfg.hudHtml ? `<div class="dk-stage-hud">${cfg.hudHtml}</div>` : ''}
+</div>`;
+}
+
+export class DashboardStage {
+  constructor({ store, toast, cfg }) {
+    this.store = store;
+    this.toast = toast;
+    this.cfg = cfg || {};
+    this.mode = this.cfg.mode === 'scene' ? 'scene' : 'widget';
+    this.root = null;
+    this.iframe = null;
+    this.loaded = false;
+    this.resizeObs = null;
+    this.loadTimer = null;
+    this._click = null;
+  }
+
+  mount(root) {
+    this.root = root;
+    this._click = (e) => {
+      const btn = e.target.closest('[data-dk-act="stage-show"]');
+      if (!btn || btn.disabled) return;
+      e.preventDefault();
+      try {
+        if (typeof this.cfg.onShow === 'function') this.cfg.onShow();
+      } catch (err) {
+        console.error('[Kit:stage] onShow упал:', err);
+        this.toast?.error('Настройка не сохранилась.');
+      }
+    };
+    root.addEventListener('click', this._click);
+    const stage = document.getElementById('dk-stage');
+    this.resizeObs = new ResizeObserver(() => this.scale());
+    if (stage) this.resizeObs.observe(stage);
+    this.createIframe();
+    console.log(`[Kit:stage] смонтирован (${this.cfg.id}, ${this.mode})`);
+  }
+
+  unmount() {
+    if (this.root && this._click) this.root.removeEventListener('click', this._click);
+    if (this.resizeObs) { this.resizeObs.disconnect(); this.resizeObs = null; }
+    this.destroyIframe();
+    this.root = null;
+  }
+
+  refresh() {
+    this.destroyIframe();
+    this.createIframe();
+  }
+
+  createIframe() {
+    if (this.iframe) return;
+    const frame = document.getElementById('dk-stage-frame');
+    if (!frame) return;
+    this.loaded = false;
+    const loading = document.getElementById('dk-stage-loading');
+    if (loading) loading.classList.remove('is-hidden');
+    const f = document.createElement('iframe');
+    f.id = 'dk-preview-iframe';
+    f.className = 'dk-iframe';
+    f.title = `Превью: ${this.cfg.title || this.cfg.id || 'виджет'}`;
+    f.setAttribute('scrolling', 'no');
+    // Относительный путь: работает и в Electron (file://), и по http.
+    f.src = `${this.cfg.src}?preview=1&cb=${Date.now()}`;
+    f.onload = () => {
+      if (this.iframe !== f) return;
+      this.loaded = true;
+      const l = document.getElementById('dk-stage-loading');
+      if (l) l.classList.add('is-hidden');
+      this.scale();
+      if (this.cfg.requestAction) {
+        try { this.store.broadcastAction(this.cfg.requestAction, {}); } catch (e) {}
+      }
+    };
+    f.onerror = () => {
+      if (this.iframe !== f) return;
+      const l = document.getElementById('dk-stage-loading');
+      if (l) l.classList.add('is-hidden');
+      this.toast?.error('Не удалось загрузить превью виджета.');
+    };
+    frame.appendChild(f);
+    this.iframe = f;
+    clearTimeout(this.loadTimer);
+    this.loadTimer = setTimeout(() => {
+      if (!this.loaded) {
+        const l = document.getElementById('dk-stage-loading');
+        if (l) l.classList.add('is-hidden');
+      }
+    }, LOAD_TIMEOUT);
+    this.scale();
+  }
+
+  destroyIframe() {
+    clearTimeout(this.loadTimer);
+    this.loadTimer = null;
+    if (this.iframe) {
+      const f = this.iframe;
+      this.iframe = null;
+      try { f.src = 'about:blank'; } catch (e) {}
+      f.remove();
+    }
+    document.querySelectorAll('iframe#dk-preview-iframe').forEach(f => f.remove());
+    this.loaded = false;
+  }
+
+  scale() {
+    const stage = document.getElementById('dk-stage');
+    if (!stage) return;
+    const w = stage.clientWidth;
+    const h = stage.clientHeight;
+    if (w <= 0 || h <= 0) return;
+    const W = Number(this.cfg.width) || 1920;
+    const H = Number(this.cfg.height) || 1080;
+    if (this.mode === 'scene') {
+      const inner = document.getElementById('dk-stage-inner');
+      if (!inner) return;
+      const s = Math.min(w / W, h / H) * (Number(this.cfg.fit) || 0.97);
+      inner.style.width = `${W}px`;
+      inner.style.height = `${H}px`;
+      inner.style.transform = `translate(-50%, -50%) scale(${s.toFixed(4)})`;
+    } else {
+      if (!this.iframe) return;
+      const s = Math.min(w / W, h / H) * (Number(this.cfg.fit) || 0.92);
+      this.iframe.style.width = `${W}px`;
+      this.iframe.style.height = `${H}px`;
+      this.iframe.style.transform = `translate(-50%, -50%) scale(${s.toFixed(4)})`;
+    }
+  }
+
+  /** visible вычисляет сам дашборд (у каждого виджета свои условия видимости). */
+  evaluate(visible) {
+    const stage = document.getElementById('dk-stage');
+    if (stage) stage.classList.toggle('is-off', !visible);
+    const off = document.getElementById('dk-stage-off');
+    if (off) off.classList.toggle('is-hidden', Boolean(visible));
+    const loading = document.getElementById('dk-stage-loading');
+    if (loading && this.loaded) loading.classList.add('is-hidden');
+    this.scale();
+  }
+}
