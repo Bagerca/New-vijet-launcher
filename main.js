@@ -1,4 +1,4 @@
-/* ФАЙЛ: main.js — v3 (+ IPC обложек своих медиа-карточек) */
+/* ФАЙЛ: main.js — v4 (single-instance lock + graceful EADDRINUSE, IPC обложек сохранён) */
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -10,6 +10,20 @@ const externalSources = require('./backend/externalSources');
 const mediaCovers = require('./backend/mediaCovers');
 app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
 app.setPath('userData', path.join(__dirname, '.electron-data'));
+
+/* Один экземпляр лаунчера: второй запуск фокусирует первый, а не падает на занятом порту. */
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+}
+
 let mainWindow;
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -33,6 +47,7 @@ function pushCompositeStatus() {
   }
 }
 app.whenReady().then(() => {
+  if (!gotLock) return;
   serverManager.startServers();
   createWindow();
   serverManager.setRemoteUpdateCallback((newConfig) => {
@@ -77,9 +92,8 @@ ipcMain.handle('export-layout', async () => {
 });
 // === IPC: ВНЕШНИЕ ИСТОЧНИКИ ===
 ipcMain.handle('external-status', () => {
-  try {
-    return externalSources.getStatus();
-  } catch (e) {
+  try { return externalSources.getStatus(); }
+  catch (e) {
     console.error('[EXTERNAL] getStatus упал:', e);
     return { supported: true, exists: false, ok: false, enabled: false, count: 0, activeCount: 0, sources: [], scenes: [], errors: [e.message], warnings: [] };
   }
@@ -114,9 +128,8 @@ ipcMain.handle('external-import', (event, text, fileName) => {
 });
 ipcMain.handle('external-reveal', async () => {
   try {
-    if (fs.existsSync(externalSources.FILE_PATH)) {
-      shell.showItemInFolder(externalSources.FILE_PATH);
-    } else {
+    if (fs.existsSync(externalSources.FILE_PATH)) shell.showItemInFolder(externalSources.FILE_PATH);
+    else {
       const dir = path.dirname(externalSources.FILE_PATH);
       fs.mkdirSync(dir, { recursive: true });
       await shell.openPath(dir);
@@ -130,20 +143,12 @@ ipcMain.handle('external-reveal', async () => {
 ipcMain.handle('external-apply', async (event, customPath) => await obsManager.runExternalApply(customPath, sendLog));
 // === IPC: ОБЛОЖКИ СВОИХ МЕДИА-КАРТОЧЕК ===
 ipcMain.handle('media-cover-save', (event, payload) => {
-  try {
-    return mediaCovers.saveCover(payload && payload.dataUrl, payload && payload.name);
-  } catch (e) {
-    console.error('[MediaCovers] IPC save:', e);
-    return { status: 'error', message: e.message };
-  }
+  try { return mediaCovers.saveCover(payload && payload.dataUrl, payload && payload.name); }
+  catch (e) { console.error('[MediaCovers] IPC save:', e); return { status: 'error', message: e.message }; }
 });
 ipcMain.handle('media-cover-delete', (event, relPath) => {
-  try {
-    return mediaCovers.deleteCover(relPath);
-  } catch (e) {
-    console.error('[MediaCovers] IPC delete:', e);
-    return { status: 'error', message: e.message };
-  }
+  try { return mediaCovers.deleteCover(relPath); }
+  catch (e) { console.error('[MediaCovers] IPC delete:', e); return { status: 'error', message: e.message }; }
 });
 // === IPC: ОБНОВЛЕНИЕ ЯДРА ===
 ipcMain.handle('check-updates', async () => {
@@ -172,55 +177,39 @@ ipcMain.handle('pack-apply', async (event, opts) => {
 });
 ipcMain.handle('pack-rollback', async () => {
   const result = await serverManager.rollbackPack();
-  sendLog(result.success ? `Откат пака сцен → v${result.version}` : 'Откат не выполнен.', result.success ? 'success' : 'warn');
+  sendLog(result.success ? `Откат пака сцен → v${result.version}` : `Откат не выполнен: ${result.error}`, result.success ? 'success' : 'warn');
   return result;
 });
 ipcMain.handle('scenes-refresh', async (event, payload) => await serverManager.refreshScenes(payload || {}));
-// === IPC: РЕЖИМЫ СЦЕН «РАЗДЕЛЬНО ↔ СЛОИ» ===
+// === IPC: РЕЖИМЫ СЦЕН ===
 ipcMain.handle('composite-status', () => {
-  try {
-    return serverManager.getCompositeStatus();
-  } catch (e) {
+  try { return serverManager.getCompositeStatus(); }
+  catch (e) {
     console.error('[Composite] composite-status упал:', e);
-    return {
-      supported: false, mode: 'split', busy: false, exists: false,
-      updatedAt: 0, layerCount: 0, widgetCount: 0, scenes: [],
-      canvas: { width: 1920, height: 1080 }, error: e.message
-    };
+    return { supported: false, mode: 'split', busy: false, exists: false, updatedAt: 0, layerCount: 0, widgetCount: 0, scenes: [], canvas: { width: 1920, height: 1080 }, error: e.message };
   }
 });
 ipcMain.handle('composite-assemble', async (event, customPath) => {
   sendLog('Собираю виджеты в слои по текущей раскладке OBS…', 'info');
   try {
     const result = await serverManager.assembleComposite(customPath, sendLog);
-    if (result && result.status === 'ok') {
-      sendLog(result.message || 'Слои собраны.', 'success');
-    } else {
-      const level = result && result.status === 'nothing' ? 'warn' : 'error';
-      sendLog((result && result.message) || 'Слои не собраны.', level);
-    }
+    if (result && result.status === 'ok') sendLog(result.message || 'Слои собраны.', 'success');
+    else sendLog((result && result.message) || 'Слои не собраны.', result && result.status === 'nothing' ? 'warn' : 'error');
     return result;
   } catch (e) {
     sendLog(`Сбой сборки слоёв: ${e.message}`, 'error');
     return { status: 'error', mode: 'split', message: e.message };
-  } finally {
-    pushCompositeStatus();
-  }
+  } finally { pushCompositeStatus(); }
 });
 ipcMain.handle('composite-disassemble', async (event, customPath) => {
   sendLog('Разбираю слои — возвращаю отдельные источники на их места…', 'info');
   try {
     const result = await serverManager.disassembleComposite(customPath, sendLog);
-    if (result && result.status === 'ok') {
-      sendLog(result.message || 'Слои разобраны.', 'success');
-    } else {
-      sendLog((result && result.message) || 'Слои не разобраны.', 'error');
-    }
+    if (result && result.status === 'ok') sendLog(result.message || 'Слои разобраны.', 'success');
+    else sendLog((result && result.message) || 'Слои не разобраны.', 'error');
     return result;
   } catch (e) {
     sendLog(`Сбой разборки слоёв: ${e.message}`, 'error');
     return { status: 'error', mode: 'layers', message: e.message };
-  } finally {
-    pushCompositeStatus();
-  }
+  } finally { pushCompositeStatus(); }
 });

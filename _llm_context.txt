@@ -295,7 +295,7 @@ data/composite-layout.json.tmp
 
 --- START OF FILE main.js ---
 
-/* ФАЙЛ: main.js — v3 (+ IPC обложек своих медиа-карточек) */
+/* ФАЙЛ: main.js — v4 (single-instance lock + graceful EADDRINUSE, IPC обложек сохранён) */
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -307,6 +307,20 @@ const externalSources = require('./backend/externalSources');
 const mediaCovers = require('./backend/mediaCovers');
 app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
 app.setPath('userData', path.join(__dirname, '.electron-data'));
+
+/* Один экземпляр лаунчера: второй запуск фокусирует первый, а не падает на занятом порту. */
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+}
+
 let mainWindow;
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -330,6 +344,7 @@ function pushCompositeStatus() {
   }
 }
 app.whenReady().then(() => {
+  if (!gotLock) return;
   serverManager.startServers();
   createWindow();
   serverManager.setRemoteUpdateCallback((newConfig) => {
@@ -374,9 +389,8 @@ ipcMain.handle('export-layout', async () => {
 });
 // === IPC: ВНЕШНИЕ ИСТОЧНИКИ ===
 ipcMain.handle('external-status', () => {
-  try {
-    return externalSources.getStatus();
-  } catch (e) {
+  try { return externalSources.getStatus(); }
+  catch (e) {
     console.error('[EXTERNAL] getStatus упал:', e);
     return { supported: true, exists: false, ok: false, enabled: false, count: 0, activeCount: 0, sources: [], scenes: [], errors: [e.message], warnings: [] };
   }
@@ -411,9 +425,8 @@ ipcMain.handle('external-import', (event, text, fileName) => {
 });
 ipcMain.handle('external-reveal', async () => {
   try {
-    if (fs.existsSync(externalSources.FILE_PATH)) {
-      shell.showItemInFolder(externalSources.FILE_PATH);
-    } else {
+    if (fs.existsSync(externalSources.FILE_PATH)) shell.showItemInFolder(externalSources.FILE_PATH);
+    else {
       const dir = path.dirname(externalSources.FILE_PATH);
       fs.mkdirSync(dir, { recursive: true });
       await shell.openPath(dir);
@@ -427,20 +440,12 @@ ipcMain.handle('external-reveal', async () => {
 ipcMain.handle('external-apply', async (event, customPath) => await obsManager.runExternalApply(customPath, sendLog));
 // === IPC: ОБЛОЖКИ СВОИХ МЕДИА-КАРТОЧЕК ===
 ipcMain.handle('media-cover-save', (event, payload) => {
-  try {
-    return mediaCovers.saveCover(payload && payload.dataUrl, payload && payload.name);
-  } catch (e) {
-    console.error('[MediaCovers] IPC save:', e);
-    return { status: 'error', message: e.message };
-  }
+  try { return mediaCovers.saveCover(payload && payload.dataUrl, payload && payload.name); }
+  catch (e) { console.error('[MediaCovers] IPC save:', e); return { status: 'error', message: e.message }; }
 });
 ipcMain.handle('media-cover-delete', (event, relPath) => {
-  try {
-    return mediaCovers.deleteCover(relPath);
-  } catch (e) {
-    console.error('[MediaCovers] IPC delete:', e);
-    return { status: 'error', message: e.message };
-  }
+  try { return mediaCovers.deleteCover(relPath); }
+  catch (e) { console.error('[MediaCovers] IPC delete:', e); return { status: 'error', message: e.message }; }
 });
 // === IPC: ОБНОВЛЕНИЕ ЯДРА ===
 ipcMain.handle('check-updates', async () => {
@@ -469,57 +474,41 @@ ipcMain.handle('pack-apply', async (event, opts) => {
 });
 ipcMain.handle('pack-rollback', async () => {
   const result = await serverManager.rollbackPack();
-  sendLog(result.success ? `Откат пака сцен → v${result.version}` : 'Откат не выполнен.', result.success ? 'success' : 'warn');
+  sendLog(result.success ? `Откат пака сцен → v${result.version}` : `Откат не выполнен: ${result.error}`, result.success ? 'success' : 'warn');
   return result;
 });
 ipcMain.handle('scenes-refresh', async (event, payload) => await serverManager.refreshScenes(payload || {}));
-// === IPC: РЕЖИМЫ СЦЕН «РАЗДЕЛЬНО ↔ СЛОИ» ===
+// === IPC: РЕЖИМЫ СЦЕН ===
 ipcMain.handle('composite-status', () => {
-  try {
-    return serverManager.getCompositeStatus();
-  } catch (e) {
+  try { return serverManager.getCompositeStatus(); }
+  catch (e) {
     console.error('[Composite] composite-status упал:', e);
-    return {
-      supported: false, mode: 'split', busy: false, exists: false,
-      updatedAt: 0, layerCount: 0, widgetCount: 0, scenes: [],
-      canvas: { width: 1920, height: 1080 }, error: e.message
-    };
+    return { supported: false, mode: 'split', busy: false, exists: false, updatedAt: 0, layerCount: 0, widgetCount: 0, scenes: [], canvas: { width: 1920, height: 1080 }, error: e.message };
   }
 });
 ipcMain.handle('composite-assemble', async (event, customPath) => {
   sendLog('Собираю виджеты в слои по текущей раскладке OBS…', 'info');
   try {
     const result = await serverManager.assembleComposite(customPath, sendLog);
-    if (result && result.status === 'ok') {
-      sendLog(result.message || 'Слои собраны.', 'success');
-    } else {
-      const level = result && result.status === 'nothing' ? 'warn' : 'error';
-      sendLog((result && result.message) || 'Слои не собраны.', level);
-    }
+    if (result && result.status === 'ok') sendLog(result.message || 'Слои собраны.', 'success');
+    else sendLog((result && result.message) || 'Слои не собраны.', result && result.status === 'nothing' ? 'warn' : 'error');
     return result;
   } catch (e) {
     sendLog(`Сбой сборки слоёв: ${e.message}`, 'error');
     return { status: 'error', mode: 'split', message: e.message };
-  } finally {
-    pushCompositeStatus();
-  }
+  } finally { pushCompositeStatus(); }
 });
 ipcMain.handle('composite-disassemble', async (event, customPath) => {
   sendLog('Разбираю слои — возвращаю отдельные источники на их места…', 'info');
   try {
     const result = await serverManager.disassembleComposite(customPath, sendLog);
-    if (result && result.status === 'ok') {
-      sendLog(result.message || 'Слои разобраны.', 'success');
-    } else {
-      sendLog((result && result.message) || 'Слои не разобраны.', 'error');
-    }
+    if (result && result.status === 'ok') sendLog(result.message || 'Слои разобраны.', 'success');
+    else sendLog((result && result.message) || 'Слои не разобраны.', 'error');
     return result;
   } catch (e) {
     sendLog(`Сбой разборки слоёв: ${e.message}`, 'error');
     return { status: 'error', mode: 'layers', message: e.message };
-  } finally {
-    pushCompositeStatus();
-  }
+  } finally { pushCompositeStatus(); }
 });
 
 --- START OF FILE package.json ---
@@ -1564,7 +1553,7 @@ module.exports = SceneManager;
 
 --- START OF FILE backend/serverManager.js ---
 
-/* ФАЙЛ: backend/serverManager.js — v8 (фасад + пак сцен + менеджер сцен OBS + режимы «Раздельно ↔ Слои») */
+/* ФАЙЛ: backend/serverManager.js — v9 (graceful EADDRINUSE: порт занят → не роняем main-процесс) */
 const path = require('path');
 const ConfigBridge = require('./player/configBridge');
 const TitleService = require('./player/titleService');
@@ -1579,7 +1568,6 @@ const updateManager = require('./updateManager');
 const obsManager = require('./obsManager');
 const { createHttpServer } = require('./httpServer');
 const tunnelService = require('./tunnelService');
-
 const PORT = 42069;
 const config = new ConfigBridge();
 const titles = new TitleService();
@@ -1587,36 +1575,25 @@ const queue = new QueueStore(config, titles);
 const transport = new TransportState();
 const registry = new PlayerRegistry();
 const commands = new PlayerCommands({ config, queue, transport, registry });
-
-/* В режиме «Слои» рефреш идёт не в OBS, а страницам-слоям через шину. */
 const scenes = new SceneManager({
   port: PORT,
   onCompositeRefresh: (payload) => {
-    if (!hub) {
-      console.warn('[Scenes] Шина не поднята — COMPOSITE_REFRESH не доставлен');
-      return false;
-    }
-    hub.broadcast({
-      event: 'WIDGET_ACTION',
-      action: 'COMPOSITE_REFRESH',
-      payload: { ...payload, ts: Date.now() }
-    });
+    if (!hub) { console.warn('[Scenes] Шина не поднята — COMPOSITE_REFRESH не доставлен'); return false; }
+    hub.broadcast({ event: 'WIDGET_ACTION', action: 'COMPOSITE_REFRESH', payload: { ...payload, ts: Date.now() } });
     return true;
   }
 });
-
 const pack = new PackManager({
   rootDir: path.join(__dirname, '..'),
   getLauncherVersion: () => updateManager.getLocalVersionInfo().version
 });
-
 let httpServer = null;
 let hub = null;
 let remoteUpdateCallback = null;
 let wired = false;
 let packWired = false;
 let compositeBusy = false;
-
+let serverReady = false;
 function wire() {
   if (wired) return;
   wired = true;
@@ -1633,76 +1610,44 @@ function wire() {
   commands.on('pause', (payload) => { if (hub) hub.sendToActive('PLAYER_PAUSE', payload); });
   commands.on('mute', (payload) => { if (hub) hub.sendToActive('PLAYER_MUTE', payload); });
   commands.on('seek', (payload) => { if (hub) hub.sendToActive('PLAYER_SEEK', payload); });
-  commands.on('notice', (payload) => {
-    if (hub) hub.broadcast({ event: 'WIDGET_ACTION', action: 'PLAYER_NOTICE', payload });
-  });
-  console.log('[Server] Модули плеера связаны (v8)');
+  commands.on('notice', (payload) => { if (hub) hub.broadcast({ event: 'WIDGET_ACTION', action: 'PLAYER_NOTICE', payload }); });
+  console.log('[Server] Модули плеера связаны (v9)');
 }
-
 function packRepo() {
   const conf = config.get() || {};
   return conf.scenePackRepo || conf.githubRepo || updateManager.getLocalVersionInfo().githubRepo || null;
 }
-
 async function refreshScenes(payload = {}) {
   const result = await scenes.refresh(payload, { force: payload.force === true });
   console.log(`[Scenes] refresh (${payload.origin || 'ipc'}) → ${result.ok ? 'ok' : 'fail'}: ${result.message}`);
-  if (hub) {
-    hub.broadcast({ event: 'WIDGET_ACTION', action: 'SCENES_REFRESH_RESULT', payload: { ...result, origin: payload.origin || 'ipc', ts: Date.now() } });
-  }
+  if (hub) hub.broadcast({ event: 'WIDGET_ACTION', action: 'SCENES_REFRESH_RESULT', payload: { ...result, origin: payload.origin || 'ipc', ts: Date.now() } });
   return result;
 }
-
 function onPackChanged(info, kind) {
   console.log(`[Server] Пак сцен ${kind === 'rollback' ? 'откачен' : 'применён'}: v${info.version}`);
   if (hub) hub.broadcast({ event: 'WIDGET_ACTION', action: 'PACK_UPDATED', payload: { ...info, kind, ts: Date.now() } });
   refreshScenes({ widgets: 'all', origin: 'pack', force: true }).catch(e => console.error('[Server] Авто-рефреш после пака:', e.message));
 }
-
-/* ------------------------------------------------------------------ */
-/* РЕЖИМЫ СЦЕН: «Раздельно» (18 источников) ↔ «Слои» (композиты)        */
-/* ------------------------------------------------------------------ */
-
 function getCompositeStatus() {
-  try {
-    return { ...obsManager.getCompositeStatus(), busy: compositeBusy };
-  } catch (e) {
+  try { return { ...obsManager.getCompositeStatus(), busy: compositeBusy }; }
+  catch (e) {
     console.error('[Composite] getStatus упал:', e.message);
-    return {
-      supported: false, mode: 'split', busy: false, exists: false,
-      updatedAt: 0, layerCount: 0, widgetCount: 0, scenes: [],
-      canvas: { width: 1920, height: 1080 }, error: e.message
-    };
+    return { supported: false, mode: 'split', busy: false, exists: false, updatedAt: 0, layerCount: 0, widgetCount: 0, scenes: [], canvas: { width: 1920, height: 1080 }, error: e.message };
   }
 }
-
 function broadcastComposite(action, payload) {
   if (!hub) return;
   hub.broadcast({ event: 'WIDGET_ACTION', action, payload: { ...payload, ts: Date.now() } });
 }
-
-/**
- * Сборка/разборка слоёв. После успеха открытые страницы-слои перечитывают
- * раскладку (COMPOSITE_RELOAD), а интерфейс получает COMPOSITE_MODE.
- */
 async function runComposite(action, customPath, sendLog) {
-  const log = typeof sendLog === 'function'
-    ? sendLog
-    : (message, type = 'info') => console.log(`[Composite:${type}] ${message}`);
-
-  if (compositeBusy) {
-    return { status: 'error', mode: obsManager.getCompositeMode(), message: 'Операция со слоями уже выполняется' };
-  }
+  const log = typeof sendLog === 'function' ? sendLog : (m, t = 'info') => console.log(`[Composite:${t}] ${m}`);
+  if (compositeBusy) return { status: 'error', mode: obsManager.getCompositeMode(), message: 'Операция со слоями уже выполняется' };
   compositeBusy = true;
   broadcastComposite('COMPOSITE_BUSY', { busy: true, action });
-
   try {
     const result = action === 'assemble'
       ? await obsManager.assembleLayers(customPath, PORT, log)
       : await obsManager.disassembleLayers(customPath, log);
-
-    // Страницы-слои перечитывают файл раскладки; существующие iframe переиспользуются,
-    // поэтому музыка в плеере не прерывается.
     broadcastComposite('COMPOSITE_RELOAD', { mode: result.mode, reason: action });
     broadcastComposite('COMPOSITE_MODE', { ...result });
     console.log(`[Composite] ${action} → ${result.status}: ${result.message}`);
@@ -1717,12 +1662,8 @@ async function runComposite(action, customPath, sendLog) {
     broadcastComposite('COMPOSITE_BUSY', { busy: false, action });
   }
 }
-
 function assembleComposite(customPath, sendLog) { return runComposite('assemble', customPath, sendLog); }
 function disassembleComposite(customPath, sendLog) { return runComposite('disassemble', customPath, sendLog); }
-
-/* ------------------------------------------------------------------ */
-
 function startServers() {
   wire();
   httpServer = createHttpServer({
@@ -1737,31 +1678,33 @@ function startServers() {
       roster: registry.payload(),
       queue: queue.payload(),
       transport: transport.payload(),
-      guard: {
-        userStopped: commands.userStopped,
-        pendingAdvance: commands.pendingAdvance,
-        consecutiveFailures: commands._consecutiveFailures
-      }
+      guard: { userStopped: commands.userStopped, pendingAdvance: commands.pendingAdvance, consecutiveFailures: commands._consecutiveFailures }
     })
   });
-
+  // Graceful: занятый порт больше НЕ роняет main-процесс.
+  httpServer.on('error', (err) => {
+    if (err && err.code === 'EADDRINUSE') {
+      console.warn(`[HTTP/WS] Порт ${PORT} уже занят другим экземпляром лаунчера. Работаю через существующий сервер; новый не поднимаю.`);
+      serverReady = false;
+      return;
+    }
+    console.error('[HTTP/WS] Ошибка сервера:', err && err.message);
+  });
   httpServer.listen(PORT, () => {
-    console.log(`[HTTP/WS] Сервер запущен на порту ${PORT} (v8, пак сцен + сцены OBS + слои)`);
+    serverReady = true;
+    console.log(`[HTTP/WS] Сервер запущен на порту ${PORT} (v9)`);
     queue.init();
   });
-
   hub = new WsHub({
     server: httpServer, config, queue, transport, registry, commands, scenes,
     onRemoteConfig: (data) => { if (remoteUpdateCallback) remoteUpdateCallback(data); }
   });
-
   if (!packWired) {
     packWired = true;
     pack.on('applied', (info) => onPackChanged(info, 'apply'));
     pack.on('rolledBack', (info) => onPackChanged(info, 'rollback'));
   }
 }
-
 function broadcastToWidgets(data) {
   if (data && data.event === 'CONFIG_UPDATED' && data.data) {
     config.update(data.data, { persist: false });
@@ -1769,12 +1712,10 @@ function broadcastToWidgets(data) {
   }
   if (hub) hub.broadcast(data);
 }
-
 function setRemoteUpdateCallback(cb) {
   remoteUpdateCallback = cb;
   if (hub) hub.onRemoteConfig = cb;
 }
-
 function getLocalIP() { return tunnelService.getLocalIP(); }
 async function toggleTunnel() { return tunnelService.toggleTunnel(PORT); }
 function getTunnelStatus() { return tunnelService.getTunnelStatus(); }
@@ -1782,12 +1723,10 @@ function getPackStatus() { return { ...pack.info(), repo: packRepo() }; }
 async function checkPackUpdate() { return pack.checkForUpdate(packRepo()); }
 async function applyPackUpdate(opts, onStatus) { return pack.apply(opts || {}, onStatus); }
 async function rollbackPack() { return pack.rollback(); }
-
 module.exports = {
   startServers, broadcastToWidgets, setRemoteUpdateCallback,
   getLocalIP, toggleTunnel, getTunnelStatus,
   getPackStatus, checkPackUpdate, applyPackUpdate, rollbackPack, refreshScenes,
-  // Режимы сцен
   getCompositeStatus, assembleComposite, disassembleComposite,
   PORT_HTTP: PORT
 };
@@ -25455,12 +25394,10 @@ body {
 
 --- START OF FILE widgets/media/dashboard/constants.js ---
 
-/* ФАЙЛ: widgets/media/dashboard/constants.js — v7 (CSS-версия для новой сетки библиотеки) */
+/* ФАЙЛ: widgets/media/dashboard/constants.js — v7 (конфигурация дашборда media + каталог команд + лимиты своих карточек) */
 import { icons } from '../../../js/utils/icons.js';
-
 export const ic = (n) => (typeof icons[n] === 'function' ? icons[n]() : '');
 export const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
 export const LIVE_TTL = 14000;
 export const CSS_VERSION = 'v7';
 export const CSS_TIMEOUT = 3000;
@@ -25469,7 +25406,6 @@ export const CSS_FILES = [
   { id: 'md-css-panels', href: `widgets/media/dashboard/styles/panels.css?${CSS_VERSION}` },
   { id: 'md-css-editor', href: `widgets/media/dashboard/styles/editor.css?v1` }
 ];
-
 export const COMMANDS = [
   { cmd: '!media', copy: '!media', title: 'Переключить видимость карточки (без аргумента — как on/off по очереди)' },
   { cmd: '!media on', copy: '!media on', title: 'Показать карточку с последним выбранным медиа' },
@@ -25477,48 +25413,32 @@ export const COMMANDS = [
   { cmd: '!media <id>', copy: '!media cs2', title: 'Показать медиа из библиотеки: cs2, atomic, mc… и свои карточки. ID подписан на карточках' },
   { cmd: '!media <ссылка>', copy: '!media https://youtu.be/jNQXAC9IVRw', title: 'Реакция на видео: ссылка YouTube или ID из 11 символов. Перекрывает библиотеку' }
 ];
-
 export const HEADER_CFG = {
-  id: 'media',
-  title: 'Карточка активности',
-  icon: 'eye',
-  commands: COMMANDS,
-  reset: true,
-  master: {
-    key: 'isActive', label: 'ВКЛ.', default: false,
-    title: 'Мастер-выключатель: показывать карточку на стриме',
-    toastOn: 'Карточка показана на стриме.', toastOff: 'Карточка скрыта со стрима.'
-  }
+  id: 'media', title: 'Карточка активности', icon: 'eye', commands: COMMANDS, reset: true,
+  master: { key: 'isActive', label: 'ВКЛ.', default: false, title: 'Мастер-выключатель: показывать карточку на стриме', toastOn: 'Карточка показана на стриме.', toastOff: 'Карточка скрыта со стрима.' }
 };
-
 export const STAGE_CFG = {
-  id: 'media', title: 'Карточка активности', mode: 'widget',
-  src: 'widgets/media/index.html', width: 520, height: 220, fit: 0.92,
-  ratio: '26 / 11', maxHeight: 360, minHeight: 220,
+  id: 'media', title: 'Карточка активности', mode: 'widget', src: 'widgets/media/index.html',
+  width: 520, height: 220, fit: 0.92, ratio: '26 / 11', maxHeight: 360, minHeight: 220,
   requestAction: 'MEDIA_REQUEST_STATE',
   off: { title: 'Карточка скрыта', sub: 'Виджет работает, но не показывается на стриме.', showLabel: 'Показать на экране' }
 };
-
 export const CUSTOM_MAX = 30;
 export const TITLE_MAX = 60;
 export const META_MAX = 24;
 export const ID_RE = /^[a-z0-9][a-z0-9_-]{1,24}$/;
 export const COVER_MAX_BYTES = 90 * 1024;
 export const ARM_MS = 3000;
-
-const TRANSLIT = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };
+const TRANSLIT = { а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'h',ц:'ts',ч:'ch',ш:'sh',щ:'sch',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya' };
 export function slugify(raw) {
   const s = String(raw || '').toLowerCase();
   let out = '';
   for (const ch of s) out += TRANSLIT[ch] !== undefined ? TRANSLIT[ch] : ch;
-  out = out.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 25);
-  return out;
+  return out.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 25);
 }
-
 export function mediaOf(state) { return state.config.widgets.media || {}; }
 export function customOf(state) { const c = mediaOf(state).custom; return Array.isArray(c) ? c : []; }
 export function mediaActive(c) { return c.isActive === true || String(c.isActive) === 'true'; }
-
 export function setText(id, value) {
   const el = document.getElementById(id);
   const next = String(value);
@@ -25893,26 +25813,20 @@ import { MediaLibrary } from '../media-db.js';
 import { setHashParams, getHashParams } from '../../../js/utils/hashParams.js';
 import { ic, esc, customOf, slugify, ID_RE, TITLE_MAX, META_MAX, CUSTOM_MAX, COVER_MAX_BYTES } from './constants.js';
 import { normalizeCover } from './library.js';
-
 const COVER_SIDE = 520;
-
 function api() { return window.obsAPI || null; }
-
 export class EditorController {
   constructor({ store, toast, widgetId }) {
     this.store = store; this.toast = toast; this.widgetId = widgetId;
-    this.root = null; this.dialog = null;
-    this.editId = null; this.idDirty = false;
-    this.pending = null;      // { source:'file'|'url', dataUrl?, url?, color? }
-    this.coverMode = 'none';  // none | file | url
+    this.root = null; this.dialog = null; this.editId = null; this.idDirty = false;
+    this.pending = null; this.coverMode = 'none'; this.type = 'game';
     this._onClick = null; this._onInput = null; this._onChange = null; this._onCancel = null;
     this._dropOver = null; this._dropLeave = null; this._drop = null;
   }
   mount(root) {
     this.root = root;
     const dlg = document.createElement('dialog');
-    dlg.id = 'md-ed-dialog';
-    dlg.className = 'modal-dialog md-ed-dialog';
+    dlg.id = 'md-ed-dialog'; dlg.className = 'modal-dialog md-ed-dialog';
     dlg.setAttribute('aria-label', 'Своя карточка медиа');
     dlg.innerHTML = `
 <div class="modal-content">
@@ -25980,7 +25894,6 @@ export class EditorController {
     drop.addEventListener('dragover', this._dropOver);
     drop.addEventListener('dragleave', this._dropLeave);
     drop.addEventListener('drop', this._drop);
-    console.log('[MediaEditor] смонтирован');
   }
   unmount() {
     if (this.dialog) {
@@ -25995,10 +25908,7 @@ export class EditorController {
     }
     this.dialog = null; this.root = null;
   }
-  setParam(params) {
-    if (params && params.modal === 'editor') this.open(params.card || null, params.draft || '');
-    else this._close();
-  }
+  setParam(params) { if (params && params.modal === 'editor') this.open(params.card || null, params.draft || ''); else this._close(); }
   openViaHash(cardId, draft) { setHashParams({ modal: 'editor', card: cardId || null, draft: draft || null, id: this.widgetId }); }
   closeViaHash() {
     if (getHashParams().modal === 'editor') setHashParams({ modal: null, card: null, draft: null, id: this.widgetId });
@@ -26011,8 +25921,7 @@ export class EditorController {
     this.pending = null; this.coverMode = 'none';
     const custom = customOf(this.store.getState());
     const entry = cardId ? custom.find(c => c.id === cardId) : null;
-    const type = entry ? entry.type : 'game';
-    this._setType(type);
+    this._setType(entry ? entry.type : 'game');
     this._val('md-ed-name', entry ? entry.title : (draft || ''));
     this._val('md-ed-id', entry ? entry.id : slugify(draft || ''));
     this._val('md-ed-m1', entry && entry.meta[0] || '');
@@ -26027,8 +25936,7 @@ export class EditorController {
       if (/^https?:/i.test(entry.cover)) { this.coverMode = 'url'; this.pending = { source: 'url', url: entry.cover }; this._val('md-ed-url', entry.cover); }
       else { this.coverMode = 'file'; this.pending = { source: 'file', dataUrl: null, url: entry.cover, existing: true }; }
     }
-    this._error('');
-    this._syncId(); this._syncPreview(); this._syncColor();
+    this._error(''); this._syncId(); this._syncPreview(); this._syncColor();
     if (!this.dialog.open) { try { this.dialog.showModal(); } catch (e) { console.error('[MediaEditor] showModal:', e); } }
     const name = this.dialog.querySelector('#md-ed-name'); if (name) name.focus();
   }
@@ -26046,8 +25954,7 @@ export class EditorController {
   _syncId() {
     const id = this._get('md-ed-id').trim().toLowerCase();
     const cmd = this.dialog.querySelector('#md-ed-cmd'); if (cmd) cmd.textContent = id ? `!media ${id}` : '!media …';
-    const note = this.dialog.querySelector('#md-ed-id-note');
-    if (!note) return;
+    const note = this.dialog.querySelector('#md-ed-id-note'); if (!note) return;
     if (!id) { note.textContent = 'Латиница, цифры, дефис. Уникальный среди встроенных и своих.'; note.classList.remove('is-error'); return; }
     const clash = Boolean(MediaLibrary[id]) || customOf(this.store.getState()).some(c => c.id === id && c.id !== this.editId);
     if (!ID_RE.test(id)) { note.textContent = 'ID: 2–25 символов, a-z 0-9 - _ , начинается с буквы/цифры.'; note.classList.add('is-error'); }
@@ -26059,7 +25966,8 @@ export class EditorController {
     const img = this.dialog.querySelector('#md-ed-preview-img');
     const fb = this.dialog.querySelector('#md-ed-preview-fb');
     const name = this._get('md-ed-name') || '??';
-    const initials = name.split(' ').filter(Boolean).length > 1 ? (name.split(' ')[0][0] + name.split(' ')[1][0]).toUpperCase() : name.substring(0, 2).toUpperCase();
+    const words = name.split(' ').filter(Boolean);
+    const initials = words.length > 1 ? (words[0][0] + words[1][0]).toUpperCase() : name.substring(0, 2).toUpperCase();
     if (fb) fb.textContent = initials;
     let url = null;
     if (this.pending) url = this.pending.source === 'url' ? this.pending.url : (this.pending.dataUrl || this.pending.url);
@@ -26092,10 +26000,7 @@ export class EditorController {
     else if (t.id === 'md-ed-id') { this.idDirty = true; this._syncId(); }
     else if (t.id === 'md-ed-color') this._syncColor();
   }
-  _change(e) {
-    const t = e.target;
-    if (t.id === 'md-ed-file') { const f = t.files && t.files[0]; t.value = ''; if (f) this._readFile(f); }
-  }
+  _change(e) { const t = e.target; if (t.id === 'md-ed-file') { const f = t.files && t.files[0]; t.value = ''; if (f) this._readFile(f); } }
   _readFile(file) {
     if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { this._error('Поддерживаются JPEG, PNG, WebP.'); return; }
     const reader = new FileReader();
@@ -26111,8 +26016,7 @@ export class EditorController {
           if (dataUrl.length > COVER_MAX_BYTES * 1.37) dataUrl = cv.toDataURL('image/jpeg', 0.6);
           const color = this._avgColor(g, w, h);
           this.pending = { source: 'file', dataUrl, color };
-          this.coverMode = 'file';
-          this._val('md-ed-url', '');
+          this.coverMode = 'file'; this._val('md-ed-url', '');
           this._error(''); this._syncPreview();
         } catch (err) { this._error('Не удалось обработать изображение: ' + err.message); }
       };
@@ -26150,7 +26054,6 @@ export class EditorController {
       try {
         const res = await a.saveMediaCover({ dataUrl: this.pending.dataUrl, name: this._get('md-ed-id') || 'cover' });
         if (res && res.status === 'ok' && res.path) return res.path;
-        console.warn('[MediaEditor] IPC обложки вернул:', res);
       } catch (e) { console.warn('[MediaEditor] IPC обложки упал, fallback dataURL:', e); }
     }
     return this.pending.dataUrl || 'generated';
@@ -26167,22 +26070,19 @@ export class EditorController {
     const entry = {
       id, title: title.slice(0, TITLE_MAX), type: this.type,
       meta: [this._get('md-ed-m1'), this._get('md-ed-m2'), this._get('md-ed-m3')].map(s => s.trim()).filter(Boolean).slice(0, 3),
-      cover, themeColor: this._get('md-ed-color') || '#ff4d85',
-      custom: true, createdAt: Date.now()
+      cover, themeColor: this._get('md-ed-color') || '#ff4d85', custom: true, createdAt: Date.now()
     };
     const old = this.editId ? custom.find(c => c.id === this.editId) : null;
     const next = this.editId ? custom.map(c => c.id === this.editId ? entry : c) : [...custom, entry];
     const patch = { custom: next };
     const showNow = this.dialog.querySelector('#md-ed-shownow');
     if (showNow && showNow.checked) { patch.libId = id; patch.ytLink = ''; patch.isActive = true; }
-    try {
-      this.store.updateConfig({ widgets: { media: patch } });
-    } catch (e) { this._error('Не сохранилось: ' + e.message); return; }
+    try { this.store.updateConfig({ widgets: { media: patch } }); }
+    catch (e) { this._error('Не сохранилось: ' + e.message); return; }
     if (old && old.cover && old.cover !== cover && String(old.cover).startsWith('/data/covers/custom/')) {
       const a = api(); if (a && typeof a.deleteMediaCover === 'function') { try { a.deleteMediaCover(old.cover); } catch (e) {} }
     }
     this.toast.success(this.editId ? `Карточка «${entry.title}» обновлена.` : `Карточка «${entry.title}» создана.`);
-    console.log('[MediaEditor] сохранено:', entry.id);
     this.closeViaHash();
   }
 }
@@ -26447,183 +26347,83 @@ export class LibraryController {
 
 --- START OF FILE widgets/media/dashboard/stage.js ---
 
-/* ФАЙЛ: widgets/shared/dashboardKit/stage.js — v2 (кэш размера стенда: scale() не читает layout на каждом тике) */
-import { icons } from '../../../js/utils/icons.js';
-
-const ic = (n) => (typeof icons[n] === 'function' ? icons[n]() : '');
-const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const LOAD_TIMEOUT = 6000;
-
-/**
- * cfg: {
- *   id, mode: 'widget'|'scene', src, width, height, fit?,
- *   ratio?, maxHeight?, minHeight?, requestAction?,
- *   off: { title, sub, showLabel } | false,
- *   mockHtml?, hudHtml?, onShow?
- * }
- */
-export function stageHtml(cfg) {
-  const mode = cfg.mode === 'scene' ? 'scene' : 'widget';
-  const style = `--dk-ratio:${cfg.ratio || '16 / 9'};--dk-max:${Number(cfg.maxHeight) || 360}px;--dk-min:${Number(cfg.minHeight) || 220}px;`;
-  const off = cfg.off === false ? '' : `
-<div class="dk-stage-off is-hidden" id="dk-stage-off">
-<div class="dk-stage-off-icon">${ic('noSignal')}</div>
-<div class="dk-stage-off-title">${esc(cfg.off?.title || 'Виджет скрыт')}</div>
-<div class="dk-stage-off-sub">${esc(cfg.off?.sub || 'Виджет работает, но не показывается на стриме.')}</div>
-<button class="dk-btn dk-btn-primary" type="button" data-dk-act="stage-show">${ic('power')} ${esc(cfg.off?.showLabel || 'Показать на экране')}</button>
-</div>`;
-  const body = mode === 'scene'
-    ? `
-<div class="dk-stage-inner" id="dk-stage-inner">
-${cfg.mockHtml ? `<div class="dk-stage-mock">${cfg.mockHtml}</div>` : ''}
-<div class="dk-frame-host" id="dk-stage-frame"></div>
-</div>`
-    : `<div class="dk-stage-frame" id="dk-stage-frame"></div>`;
-  return `
-<div class="dk-stage" id="dk-stage" data-mode="${mode}" style="${style}">
-${body}
-<div class="dk-stage-loading" id="dk-stage-loading"><div class="dk-spinner"></div><span>Загружаю виджет…</span></div>
-${off}
-${cfg.hudHtml ? `<div class="dk-stage-hud">${cfg.hudHtml}</div>` : ''}
-</div>`;
-}
-
-export class DashboardStage {
-  constructor({ store, toast, cfg }) {
-    this.store = store;
-    this.toast = toast;
-    this.cfg = cfg || {};
-    this.mode = this.cfg.mode === 'scene' ? 'scene' : 'widget';
-    this.root = null;
-    this.iframe = null;
-    this.loaded = false;
-    this.resizeObs = null;
-    this.loadTimer = null;
-    this._click = null;
-    // perf-кэш: не пересчитываем transform, если размер и цель не менялись
-    this._sw = null; this._sh = null; this._target = null;
+/* ФАЙЛ: widgets/media/dashboard/stage.js — v2 (страховочный standalone-стенд для старого Dashboard.js) */
+const WIDGET_W = 520;
+const WIDGET_H = 220;
+export class StageController {
+  constructor({ root, store, toast }) {
+    this.root = root; this.store = store; this.toast = toast;
+    this.iframe = null; this.loaded = false; this.resizeObs = null; this.clickHandler = null; this.loadTimer = null;
   }
-
-  mount(root) {
-    this.root = root;
-    this._click = (e) => {
-      const btn = e.target.closest('[data-dk-act="stage-show"]');
-      if (!btn || btn.disabled) return;
-      e.preventDefault();
-      try {
-        if (typeof this.cfg.onShow === 'function') this.cfg.onShow();
-      } catch (err) {
-        console.error('[Kit:stage] onShow упал:', err);
-        this.toast?.error('Настройка не сохранилась.');
-      }
-    };
-    root.addEventListener('click', this._click);
-    const stage = document.getElementById('dk-stage');
+  mount() {
+    this.clickHandler = (e) => this._onClick(e);
+    this.root.addEventListener('click', this.clickHandler);
+    const stage = document.getElementById('md-stage');
     this.resizeObs = new ResizeObserver(() => this.scale());
     if (stage) this.resizeObs.observe(stage);
     this.createIframe();
-    console.log(`[Kit:stage] смонтирован (${this.cfg.id}, ${this.mode})`);
   }
-
   unmount() {
-    if (this.root && this._click) this.root.removeEventListener('click', this._click);
-    if (this.resizeObs) { this.resizeObs.disconnect(); this.resizeObs = null; }
+    if (this.clickHandler) this.root.removeEventListener('click', this.clickHandler);
+    if (this.resizeObs) this.resizeObs.disconnect();
     this.destroyIframe();
-    this.root = null;
   }
-
-  refresh() {
-    this.destroyIframe();
-    this.createIframe();
+  _onClick(e) {
+    const t = e.target;
+    if (t.closest('#md-refresh')) {
+      e.preventDefault();
+      const btn = document.getElementById('md-refresh');
+      if (btn) { btn.classList.add('is-spin'); setTimeout(() => btn.classList.remove('is-spin'), 900); }
+      this.destroyIframe(); this.createIframe();
+      this.toast.info('Превью перезапущено.');
+      return;
+    }
+    if (t.closest('#md-stage-show')) {
+      e.preventDefault();
+      this.store.updateConfig({ widgets: { media: { isActive: true } } });
+      this.toast.success('Карточка снова на экране.');
+    }
   }
-
   createIframe() {
     if (this.iframe) return;
-    const frame = document.getElementById('dk-stage-frame');
+    const frame = document.getElementById('md-stage-frame');
     if (!frame) return;
     this.loaded = false;
-    const loading = document.getElementById('dk-stage-loading');
+    const loading = document.getElementById('md-stage-loading');
     if (loading) loading.classList.remove('is-hidden');
     const f = document.createElement('iframe');
-    f.id = 'dk-preview-iframe';
-    f.className = 'dk-iframe';
-    f.title = `Превью: ${this.cfg.title || this.cfg.id || 'виджет'}`;
+    f.id = 'md-preview-iframe'; f.className = 'md-iframe';
+    f.title = 'Превью карточки активности';
     f.setAttribute('scrolling', 'no');
-    f.src = `${this.cfg.src}?preview=1&cb=${Date.now()}`;
-    f.onload = () => {
-      if (this.iframe !== f) return;
-      this.loaded = true;
-      const l = document.getElementById('dk-stage-loading');
-      if (l) l.classList.add('is-hidden');
-      this.scale();
-      if (this.cfg.requestAction) {
-        try { this.store.broadcastAction(this.cfg.requestAction, {}); } catch (e) {}
-      }
-    };
-    f.onerror = () => {
-      if (this.iframe !== f) return;
-      const l = document.getElementById('dk-stage-loading');
-      if (l) l.classList.add('is-hidden');
-      this.toast?.error('Не удалось загрузить превью виджета.');
-    };
+    f.src = `widgets/media/index.html?preview=1&cb=${Date.now()}`;
+    f.onload = () => { if (this.iframe !== f) return; this.loaded = true; const l = document.getElementById('md-stage-loading'); if (l) l.classList.add('is-hidden'); this.scale(); };
+    f.onerror = () => { if (this.iframe !== f) return; const l = document.getElementById('md-stage-loading'); if (l) l.classList.add('is-hidden'); this.toast.error('Не удалось загрузить превью виджета.'); };
     frame.appendChild(f);
     this.iframe = f;
     clearTimeout(this.loadTimer);
-    this.loadTimer = setTimeout(() => {
-      if (!this.loaded) {
-        const l = document.getElementById('dk-stage-loading');
-        if (l) l.classList.add('is-hidden');
-      }
-    }, LOAD_TIMEOUT);
+    this.loadTimer = setTimeout(() => { if (!this.loaded) { const l = document.getElementById('md-stage-loading'); if (l) l.classList.add('is-hidden'); } }, 6000);
     this.scale();
   }
-
   destroyIframe() {
     clearTimeout(this.loadTimer);
-    this.loadTimer = null;
-    if (this.iframe) {
-      const f = this.iframe;
-      this.iframe = null;
-      try { f.src = 'about:blank'; } catch (e) {}
-      f.remove();
-    }
-    document.querySelectorAll('iframe#dk-preview-iframe').forEach(f => f.remove());
+    if (this.iframe) { const f = this.iframe; this.iframe = null; try { f.src = 'about:blank'; } catch (e) {} f.remove(); }
+    document.querySelectorAll('iframe#md-preview-iframe').forEach(f => f.remove());
     this.loaded = false;
-    this._sw = null; this._sh = null; this._target = null;
   }
-
   scale() {
-    const stage = document.getElementById('dk-stage');
-    if (!stage) return;
-    const w = stage.clientWidth;
-    const h = stage.clientHeight;
-    if (w <= 0 || h <= 0) return;
-    const target = this.mode === 'scene' ? document.getElementById('dk-stage-inner') : this.iframe;
-    if (!target) return;
-    // Размер и цель не изменились — transform уже выставлен, layout не трогаем.
-    if (this._sw === w && this._sh === h && this._target === target) return;
-    this._sw = w; this._sh = h; this._target = target;
-    const W = Number(this.cfg.width) || 1920;
-    const H = Number(this.cfg.height) || 1080;
-    if (this.mode === 'scene') {
-      const s = Math.min(w / W, h / H) * (Number(this.cfg.fit) || 0.97);
-      target.style.width = `${W}px`;
-      target.style.height = `${H}px`;
-      target.style.transform = `translate(-50%, -50%) scale(${s.toFixed(4)})`;
-    } else {
-      const s = Math.min(w / W, h / H) * (Number(this.cfg.fit) || 0.92);
-      target.style.width = `${W}px`;
-      target.style.height = `${H}px`;
-      target.style.transform = `translate(-50%, -50%) scale(${s.toFixed(4)})`;
-    }
+    const stage = document.getElementById('md-stage');
+    if (!stage || !this.iframe) return;
+    const s = Math.min(stage.clientWidth / WIDGET_W, stage.clientHeight / WIDGET_H) * 0.92;
+    this.iframe.style.transform = `translate(-50%, -50%) scale(${s.toFixed(4)})`;
   }
-
-  evaluate(visible) {
-    const stage = document.getElementById('dk-stage');
-    if (stage) stage.classList.toggle('is-off', !visible);
-    const off = document.getElementById('dk-stage-off');
-    if (off) off.classList.toggle('is-hidden', Boolean(visible));
-    const loading = document.getElementById('dk-stage-loading');
+  evaluate(state) {
+    const c = state.config.widgets.media || {};
+    const active = c.isActive === true || String(c.isActive) === 'true';
+    const stage = document.getElementById('md-stage');
+    if (stage) stage.classList.toggle('is-off', !active);
+    const hidden = document.getElementById('md-stage-hidden');
+    if (hidden) hidden.classList.toggle('is-hidden', active);
+    const loading = document.getElementById('md-stage-loading');
     if (loading && this.loaded) loading.classList.add('is-hidden');
     this.scale();
   }
@@ -26716,72 +26516,51 @@ ${ic('globe')}
 
 --- START OF FILE widgets/media/dashboard/styles/base.css ---
 
-/* ФАЙЛ: widgets/media/dashboard/styles/base.css — v4 (шапка/стенд переехали в kit; токены, бейджи, кнопки, полоса «сейчас») */
+/* ФАЙЛ: widgets/media/dashboard/styles/base.css — v4 (токены, бейджи, кнопки, полоса «сейчас») */
 .md-main {
-  --md-surface: var(--bg-surface);
-  --md-surface-2: var(--bg-surface-hover);
-  --md-field: var(--bg-input);
-  --md-ink: var(--text-primary);
-  --md-ink-2: var(--text-secondary);
-  --md-ink-3: var(--text-muted);
-  --md-line: var(--border-subtle);
-  --md-line-2: var(--border-hover);
-  --md-neon: var(--accent-primary);
-  --md-neon-dim: var(--accent-primary-dim);
-  --md-neon-glow: var(--accent-glow);
-  --md-hot: var(--accent-secondary);
-  --md-hot-dim: var(--accent-secondary-dim);
-  --md-hot-glow: var(--accent-secondary-glow);
-  --md-cyan: var(--color-info);
-  --md-ok: var(--color-success);
-  --md-ok-dim: var(--color-success-dim);
-  --md-warn: var(--color-warning);
-  --md-warn-dim: var(--color-warning-dim);
-  --md-danger: var(--color-danger);
-  --md-danger-dim: var(--color-danger-dim);
-  --md-scrim: var(--bg-modal);
-  --md-stage-dark: var(--bg-app);
-  --md-shadow: rgba(0, 0, 0, 0.45);
-  display: flex; flex-direction: column; gap: var(--space-md);
-  height: 100%; overflow-y: auto; padding-right: 10px; position: relative;
+--md-surface: var(--bg-surface); --md-surface-2: var(--bg-surface-hover); --md-field: var(--bg-input);
+--md-ink: var(--text-primary); --md-ink-2: var(--text-secondary); --md-ink-3: var(--text-muted);
+--md-line: var(--border-subtle); --md-line-2: var(--border-hover);
+--md-neon: var(--accent-primary); --md-neon-dim: var(--accent-primary-dim); --md-neon-glow: var(--accent-glow);
+--md-hot: var(--accent-secondary); --md-hot-dim: var(--accent-secondary-dim); --md-hot-glow: var(--accent-secondary-glow);
+--md-cyan: var(--color-info); --md-ok: var(--color-success); --md-ok-dim: var(--color-success-dim);
+--md-warn: var(--color-warning); --md-warn-dim: var(--color-warning-dim);
+--md-danger: var(--color-danger); --md-danger-dim: var(--color-danger-dim);
+--md-scrim: var(--bg-modal); --md-stage-dark: var(--bg-app); --md-shadow: rgba(0,0,0,0.45);
+display: flex; flex-direction: column; gap: var(--space-md); height: 100%; overflow-y: auto; padding-right: 10px; position: relative;
 }
 .md-main::-webkit-scrollbar { width: 10px; }
 .md-main::-webkit-scrollbar-track { background: var(--md-stage-dark); border-radius: 6px; }
 .md-main::-webkit-scrollbar-thumb { background: linear-gradient(180deg, var(--md-neon), var(--md-hot)); border-radius: 6px; border: 2px solid var(--md-stage-dark); }
-.md-main::-webkit-scrollbar-thumb:hover { background: var(--md-neon); }
 .md-card { margin-bottom: 0; padding: 16px; flex-shrink: 0; }
-.md-badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: var(--radius-full); font-size: 10px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; border: 1px solid var(--md-line-2); background: var(--md-field); color: var(--md-ink-2); transition: all 0.3s ease; }
+.md-badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: var(--radius-full); font-size: 10px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; border: 1px solid var(--md-line-2); background: var(--md-field); color: var(--md-ink-2); }
 .md-badge-live { background: var(--md-ok-dim); color: var(--md-ok); border-color: var(--md-ok); }
 .md-badge-warn { background: var(--md-warn-dim); color: var(--md-warn); border-color: var(--md-warn); }
 .md-badge-off { background: var(--md-danger-dim); color: var(--md-danger); border-color: var(--md-danger-dim); }
-.md-badge-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: mdPulse 1.6s infinite alternate ease-in-out; }
-@keyframes mdPulse { 0% { opacity: 0.35; transform: scale(0.8); } 100% { opacity: 1; transform: scale(1.2); } }
 .md-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 10px 16px; border-radius: var(--radius-sm); border: 1px solid var(--md-line-2); background: var(--md-surface); color: var(--md-ink); font-family: inherit; font-size: 12px; font-weight: 800; letter-spacing: 0.4px; cursor: pointer; transition: all 0.2s ease; white-space: nowrap; }
 .md-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
 .md-btn:hover:not(:disabled) { transform: translateY(-1px); }
-.md-btn:active:not(:disabled) { transform: scale(0.97); }
 .md-btn:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
 .md-btn-primary { background: var(--md-neon); color: var(--md-stage-dark); border-color: var(--md-neon); box-shadow: 0 0 14px var(--md-neon-glow); }
-.md-btn-primary:hover:not(:disabled) { box-shadow: 0 0 22px var(--md-neon-glow); }
 .md-btn-accent { background: var(--md-hot-dim); color: var(--md-hot); border-color: var(--md-hot); }
-.md-btn-accent:hover:not(:disabled) { background: var(--md-hot); color: var(--md-ink); box-shadow: 0 0 20px var(--md-hot-glow); }
+.md-btn-accent:hover:not(:disabled) { background: var(--md-hot); color: var(--md-ink); }
 .md-btn-ghost { background: transparent; color: var(--md-ink-2); }
 .md-btn-ghost:hover:not(:disabled) { color: var(--md-danger); border-color: var(--md-danger); background: var(--md-danger-dim); }
-.md-toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; padding: 11px 14px; background: var(--md-field); border-radius: var(--radius-sm); border: 1px solid var(--md-line); transition: border-color 0.2s; }
-.md-toggle:hover { border-color: var(--md-line-2); }
+.md-btn-sm { padding: 7px 12px; font-size: 11px; }
+.md-toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; padding: 11px 14px; background: var(--md-field); border-radius: var(--radius-sm); border: 1px solid var(--md-line); }
 .md-toggle > span { font-size: 12px; font-weight: 700; color: var(--md-ink-2); display: flex; flex-direction: column; gap: 2px; }
-.md-toggle-note { font-style: normal; font-size: 10px; font-weight: 600; color: var(--md-ink-3); letter-spacing: 0.2px; }
+.md-toggle-note { font-style: normal; font-size: 10px; font-weight: 600; color: var(--md-ink-3); }
 .md-toggle input { display: none; }
 .md-track { width: 36px; height: 20px; background: var(--md-line-2); border-radius: 10px; position: relative; transition: 0.3s; flex-shrink: 0; }
-.md-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: var(--md-ink); border-radius: 50%; transition: 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.md-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: var(--md-ink); border-radius: 50%; transition: 0.3s cubic-bezier(0.34,1.56,0.64,1); }
 .md-toggle input:checked + .md-track { background: var(--md-neon); box-shadow: 0 0 10px var(--md-neon-glow); }
 .md-toggle input:checked + .md-track::after { transform: translateX(16px); background: var(--md-stage-dark); }
-.md-now { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding: 12px 16px; background: var(--md-field); border: 1px solid var(--md-line); border-radius: var(--radius-md); transition: opacity 0.3s ease; }
+.md-now { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding: 12px 16px; background: var(--md-field); border: 1px solid var(--md-line); border-radius: var(--radius-md); }
 .md-now.is-off { opacity: 0.55; }
-.md-now-cover { position: relative; width: 76px; height: 46px; border-radius: 8px; overflow: hidden; flex-shrink: 0; background: linear-gradient(135deg, var(--md-surface-2), var(--md-stage-dark)); box-shadow: 0 4px 12px var(--md-shadow); }
+.md-now-cover { position: relative; width: 76px; height: 46px; border-radius: 8px; overflow: hidden; flex-shrink: 0; background: linear-gradient(135deg, var(--md-surface-2), var(--md-stage-dark)); }
 .md-now-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .md-now-cover img.is-broken { opacity: 0; }
-.md-now-fallback { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 900; color: var(--md-ink-3); letter-spacing: -0.5px; }
+.md-now-fallback { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 900; color: var(--md-ink-3); }
 .md-now-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .md-now-label { font-size: 10px; font-weight: 900; letter-spacing: 1.2px; text-transform: uppercase; color: var(--md-ink-3); }
 .md-now-title { font-size: 15px; font-weight: 800; color: var(--md-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -26790,15 +26569,12 @@ ${ic('globe')}
 .md-now-source { font-size: 10px; font-weight: 900; letter-spacing: 1px; padding: 6px 12px; border-radius: var(--radius-full); background: var(--md-neon-dim); color: var(--md-neon); border: 1px solid var(--md-neon); white-space: nowrap; }
 .md-now-live { font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.8px; color: var(--md-ink-3); }
 .md-toasts { position: sticky; bottom: 8px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; z-index: 20; margin-top: auto; }
-.md-toast { padding: 10px 16px; border-radius: var(--radius-sm); background: var(--md-surface); border: 1px solid var(--md-line-2); color: var(--md-ink); font-size: 13px; font-weight: 700; box-shadow: 0 10px 30px var(--md-shadow); animation: mdToastIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); max-width: 360px; }
+.md-toast { padding: 10px 16px; border-radius: var(--radius-sm); background: var(--md-surface); border: 1px solid var(--md-line-2); color: var(--md-ink); font-size: 13px; font-weight: 700; box-shadow: 0 10px 30px var(--md-shadow); animation: mdToastIn 0.3s cubic-bezier(0.34,1.56,0.64,1); max-width: 360px; }
 .md-toast.is-success { border-color: var(--md-ok); color: var(--md-ok); }
 .md-toast.is-error { border-color: var(--md-danger); color: var(--md-danger); }
 .md-toast.is-out { opacity: 0; transform: translateY(8px); transition: 0.3s; }
 @keyframes mdToastIn { from { opacity: 0; transform: translateY(12px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
-@media (max-width: 720px) {
-  .md-now { flex-wrap: wrap; }
-  .md-now-side { flex-direction: row; align-items: center; width: 100%; justify-content: space-between; }
-}
+@media (max-width: 720px) { .md-now { flex-wrap: wrap; } .md-now-side { flex-direction: row; align-items: center; width: 100%; justify-content: space-between; } }
 
 --- START OF FILE widgets/media/dashboard/styles/editor.css ---
 
@@ -26806,20 +26582,20 @@ ${ic('globe')}
 .md-ed-dialog { width: min(640px, 94vw); max-width: 640px; }
 .md-ed-body { display: flex; flex-direction: column; gap: 14px; max-height: min(70vh, 640px); }
 .md-ed-seg { display: flex; background: var(--bg-app); border: 1px solid var(--border-hover); border-radius: var(--radius-full); padding: 3px; gap: 3px; }
-.md-ed-seg-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 12px; border: none; border-radius: var(--radius-full); background: transparent; color: var(--text-secondary); font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; transition: 0.2s; }
+.md-ed-seg-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 12px; border: none; border-radius: var(--radius-full); background: transparent; color: var(--text-secondary); font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
 .md-ed-seg-btn svg { width: 15px; height: 15px; }
 .md-ed-seg-btn.is-active { background: linear-gradient(135deg, var(--accent-primary), var(--color-info)); color: var(--bg-app); box-shadow: 0 0 14px var(--accent-glow); }
 .md-ed-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .md-ed-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 700; color: var(--text-muted); }
 .md-ed-cmd { font-style: normal; font-family: var(--font-mono); font-size: 10px; color: var(--accent-primary); }
-.md-ed-input { background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); color: var(--text-primary); font-family: inherit; font-size: 13px; outline: none; padding: 10px 12px; width: 100%; transition: 0.2s; }
+.md-ed-input { background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); color: var(--text-primary); font-family: inherit; font-size: 13px; outline: none; padding: 10px 12px; width: 100%; }
 .md-ed-input:focus { border-color: var(--accent-primary); box-shadow: 0 0 10px var(--accent-primary-dim); }
 .md-ed-mono { font-family: var(--font-mono); }
 .md-ed-note { font-size: 10.5px; color: var(--text-muted); line-height: 1.5; }
 .md-ed-note.is-error { color: var(--color-danger); font-weight: 700; }
 .md-ed-note.is-hidden { display: none; }
 .md-ed-meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.md-ed-drop { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 2px dashed var(--border-hover); border-radius: var(--radius-md); background: var(--bg-input); cursor: pointer; transition: 0.2s; }
+.md-ed-drop { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 2px dashed var(--border-hover); border-radius: var(--radius-md); background: var(--bg-input); cursor: pointer; }
 .md-ed-drop:hover, .md-ed-drop.is-over { border-color: var(--accent-primary); box-shadow: 0 0 14px var(--accent-primary-dim); }
 .md-ed-drop-ic { width: 38px; height: 38px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--bg-surface); border: 1px solid var(--border-hover); color: var(--accent-primary); }
 .md-ed-drop-ic svg { width: 18px; height: 18px; }
@@ -26828,7 +26604,7 @@ ${ic('globe')}
 .md-ed-drop-sub { font-size: 10.5px; color: var(--text-muted); }
 .md-ed-urlrow { display: flex; gap: 6px; align-items: center; }
 .md-ed-urlrow .md-ed-input { flex: 1; }
-.md-ed-mini { width: 34px; height: 34px; flex-shrink: 0; border-radius: 8px; border: 1px solid var(--border-hover); background: var(--bg-surface); color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: 0.16s; }
+.md-ed-mini { width: 34px; height: 34px; flex-shrink: 0; border-radius: 8px; border: 1px solid var(--border-hover); background: var(--bg-surface); color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .md-ed-mini svg { width: 15px; height: 15px; }
 .md-ed-mini:hover { color: var(--accent-primary); border-color: var(--accent-primary); }
 .md-ed-mini.is-danger:hover { color: var(--color-danger); border-color: var(--color-danger); }
@@ -26846,16 +26622,14 @@ ${ic('globe')}
 .md-ed-check input { accent-color: var(--accent-primary); width: 14px; height: 14px; cursor: pointer; }
 .md-ed-check span { font-size: 11px; font-weight: 800; color: var(--text-secondary); }
 .md-ed-actions { display: flex; gap: 8px; justify-content: flex-end; padding-top: 4px; border-top: 1px solid var(--border-subtle); }
-.md-ed-btn { display: inline-flex; align-items: center; gap: 7px; padding: 10px 16px; border-radius: var(--radius-sm); border: 1px solid var(--border-hover); background: var(--bg-surface); color: var(--text-primary); font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; transition: 0.2s; }
+.md-ed-btn { display: inline-flex; align-items: center; gap: 7px; padding: 10px 16px; border-radius: var(--radius-sm); border: 1px solid var(--border-hover); background: var(--bg-surface); color: var(--text-primary); font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
 .md-ed-btn svg { width: 15px; height: 15px; }
-.md-ed-btn:hover { transform: translateY(-1px); }
 .md-ed-btn.is-primary { background: var(--accent-primary); color: var(--bg-app); border-color: var(--accent-primary); box-shadow: 0 0 14px var(--accent-glow); }
 @media (max-width: 640px) { .md-ed-meta { grid-template-columns: 1fr; } .md-ed-actions { flex-direction: column-reverse; } .md-ed-btn { width: 100%; justify-content: center; } }
 
 --- START OF FILE widgets/media/dashboard/styles/panels.css ---
 
-/* ФАЙЛ: widgets/media/dashboard/styles/panels.css — v7 (левая колонка шире, библиотека 3 в ряд,
-фантомная карточка создания, contain против лагов) */
+/* ФАЙЛ: widgets/media/dashboard/styles/panels.css — v7 (левая 400px, библиотека 3 в ряд, фантомная карточка) */
 .md-grid { display: grid; grid-template-columns: minmax(340px, 430px) minmax(0, 1fr); gap: var(--space-md); align-items: start; }
 .md-panel { display: flex; flex-direction: column; gap: 0; background: var(--md-surface-2); border: 1px solid var(--md-line); padding: 8px 20px; border-radius: var(--radius-md); align-self: start; }
 .md-section { display: flex; flex-direction: column; gap: 10px; padding: 16px 0; }
@@ -26864,10 +26638,9 @@ ${ic('globe')}
 .md-segment { display: flex; background: var(--md-stage-dark); border: 1px solid var(--md-line-2); border-radius: var(--radius-full); padding: 3px; gap: 3px; }
 .md-seg-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 14px; border: none; border-radius: var(--radius-full); background: transparent; color: var(--md-ink-2); font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; transition: all 0.25s ease; white-space: nowrap; }
 .md-seg-btn svg { width: 15px; height: 15px; }
-.md-seg-btn:hover:not(.is-active) { color: var(--md-ink); background: var(--md-surface-2); }
 .md-seg-btn.is-active { background: linear-gradient(135deg, var(--md-neon), var(--md-cyan)); color: var(--md-stage-dark); box-shadow: 0 0 16px var(--md-neon-glow); }
 .md-input-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.md-input-row input { flex: 1; min-width: 160px; background: var(--md-field); border: 1px solid var(--md-line); padding: 12px 16px; border-radius: var(--radius-sm); color: var(--md-ink); outline: none; transition: 0.2s; font-family: inherit; font-size: 14px; }
+.md-input-row input { flex: 1; min-width: 160px; background: var(--md-field); border: 1px solid var(--md-line); padding: 12px 16px; border-radius: var(--radius-sm); color: var(--md-ink); outline: none; font-family: inherit; font-size: 14px; }
 .md-input-row input:focus { border-color: var(--md-neon); box-shadow: 0 0 12px var(--md-neon-dim); }
 .md-yt-preview { display: none; align-items: center; gap: 12px; margin-top: 10px; padding: 8px; border-radius: var(--radius-sm); background: var(--md-surface); border: 1px solid var(--md-line); flex-wrap: wrap; }
 .md-yt-preview.is-visible { display: flex; }
@@ -26877,7 +26650,7 @@ ${ic('globe')}
 .md-yt-id { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--md-neon); }
 .md-yt-note { font-size: 11px; color: var(--md-ink-3); line-height: 1.4; }
 .md-yt-note.is-error { color: var(--md-danger); font-weight: 700; }
-.md-color-row { display: flex; align-items: center; gap: 12px; background: var(--md-field); border: 1px solid var(--md-line); padding: 10px 14px; border-radius: var(--radius-sm); transition: opacity 0.25s ease; }
+.md-color-row { display: flex; align-items: center; gap: 12px; background: var(--md-field); border: 1px solid var(--md-line); padding: 10px 14px; border-radius: var(--radius-sm); }
 .md-color-row.is-disabled { opacity: 0.6; }
 .md-color-row > span:first-child { font-size: 12px; font-weight: 700; color: var(--md-ink-3); flex: 1; }
 .md-color-input { -webkit-appearance: none; appearance: none; width: 34px; height: 34px; border: none; border-radius: 8px; cursor: pointer; background: transparent; padding: 0; }
@@ -26888,42 +26661,33 @@ ${ic('globe')}
 .md-field { display: flex; flex-direction: column; gap: 6px; }
 .md-field-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 700; color: var(--md-ink-3); }
 .md-count { font-style: normal; font-family: var(--font-mono); font-size: 10px; font-weight: 800; padding: 1px 7px; border-radius: var(--radius-full); background: var(--md-hot-dim); color: var(--md-hot); }
-.md-field input { background: var(--md-field); border: 1px solid var(--md-line); padding: 11px 14px; border-radius: var(--radius-sm); color: var(--md-ink); outline: none; font-family: inherit; font-size: 13px; transition: 0.2s; }
+.md-field input { background: var(--md-field); border: 1px solid var(--md-line); padding: 11px 14px; border-radius: var(--radius-sm); color: var(--md-ink); outline: none; font-family: inherit; font-size: 13px; }
 .md-field input:focus { border-color: var(--md-hot); box-shadow: 0 0 12px var(--md-hot-dim); }
-.md-btn-sm { padding: 7px 12px; font-size: 11px; }
-
-/* ---------- Библиотека: 3 карточки в ряд ---------- */
 .md-lib-panel { display: flex; flex-direction: column; background: var(--md-field); border: 1px solid var(--md-line); border-radius: var(--radius-md); overflow: hidden; height: 640px; }
 .md-lib-header { position: relative; z-index: 5; padding: 14px 16px; border-bottom: 1px solid var(--md-line); background: var(--md-surface-2); display: flex; flex-direction: column; gap: 12px; }
 .md-lib-tools { display: flex; gap: 8px; align-items: center; }
 .md-search { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
 .md-search svg { position: absolute; left: 11px; width: 14px; height: 14px; color: var(--md-ink-3); pointer-events: none; }
-.md-search input { width: 100%; background: var(--md-stage-dark); border: 1px solid var(--md-line); border-radius: var(--radius-sm); padding: 9px 12px 9px 33px; color: var(--md-ink); font-family: inherit; font-size: 13px; outline: none; transition: 0.2s; }
+.md-search input { width: 100%; background: var(--md-stage-dark); border: 1px solid var(--md-line); border-radius: var(--radius-sm); padding: 9px 12px 9px 33px; color: var(--md-ink); font-family: inherit; font-size: 13px; outline: none; }
 .md-search input:focus { border-color: var(--md-hot); box-shadow: 0 0 10px var(--md-hot-dim); }
 .md-sort { position: relative; flex-shrink: 0; }
-.md-sort-btn { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 116px; padding: 9px 12px; background: var(--md-stage-dark); border: 1px solid var(--md-line); border-radius: var(--radius-sm); color: var(--md-ink-2); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.2s ease; }
-.md-sort-btn:hover { border-color: var(--md-line-2); color: var(--md-ink); }
+.md-sort-btn { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 116px; padding: 9px 12px; background: var(--md-stage-dark); border: 1px solid var(--md-line); border-radius: var(--radius-sm); color: var(--md-ink-2); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .md-sort.is-open .md-sort-btn { border-color: var(--md-hot); box-shadow: 0 0 12px var(--md-hot-dim); color: var(--md-ink); }
 .md-sort-caret { width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid currentColor; opacity: 0.7; transition: transform 0.2s ease; }
 .md-sort.is-open .md-sort-caret { transform: rotate(180deg); }
-.md-sort-pop { position: absolute; top: calc(100% + 6px); right: 0; min-width: 100%; z-index: 30; display: flex; flex-direction: column; gap: 2px; padding: 5px; background: var(--md-surface); border: 1px solid var(--md-line-2); border-radius: var(--radius-sm); box-shadow: 0 14px 34px var(--md-shadow), 0 0 0 1px var(--md-line); animation: mdSortIn 0.16s ease; }
+.md-sort-pop { position: absolute; top: calc(100% + 6px); right: 0; min-width: 100%; z-index: 30; display: flex; flex-direction: column; gap: 2px; padding: 5px; background: var(--md-surface); border: 1px solid var(--md-line-2); border-radius: var(--radius-sm); box-shadow: 0 14px 34px var(--md-shadow); }
 .md-sort-pop[hidden] { display: none; }
-@keyframes mdSortIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
-.md-sort-opt { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: none; border-radius: 6px; background: transparent; color: var(--md-ink-2); font-family: inherit; font-size: 12px; font-weight: 700; text-align: left; cursor: pointer; white-space: nowrap; transition: all 0.15s ease; }
+.md-sort-opt { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: none; border-radius: 6px; background: transparent; color: var(--md-ink-2); font-family: inherit; font-size: 12px; font-weight: 700; text-align: left; cursor: pointer; white-space: nowrap; }
 .md-sort-opt:hover, .md-sort-opt:focus-visible { background: var(--md-surface-2); color: var(--md-ink); outline: none; }
 .md-sort-opt.is-active { background: var(--md-neon-dim); color: var(--md-neon); }
-.md-sort-opt.is-active::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--md-neon); box-shadow: 0 0 6px var(--md-neon); flex-shrink: 0; }
 .md-lib-scroll { flex: 1; overflow-y: auto; padding: 14px; overscroll-behavior: contain; }
 .md-lib-scroll::-webkit-scrollbar { width: 10px; }
 .md-lib-scroll::-webkit-scrollbar-track { background: var(--md-stage-dark); border-radius: 6px; }
 .md-lib-scroll::-webkit-scrollbar-thumb { background: linear-gradient(180deg, var(--md-hot), var(--md-neon)); border-radius: 6px; border: 2px solid var(--md-stage-dark); }
-.md-lib-scroll::-webkit-scrollbar-thumb:hover { background: var(--md-hot); }
 .md-lib-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.md-lib-card { --card-accent: var(--md-neon); display: flex; flex-direction: column; gap: 0; padding: 0; text-align: left; background: var(--md-surface); border: 1px solid var(--md-line); border-radius: 14px; overflow: hidden; cursor: pointer; font-family: inherit; transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease; animation: mdCardIn 0.28s ease; contain: layout paint; }
+.md-lib-card { --card-accent: var(--md-neon); display: flex; flex-direction: column; padding: 0; text-align: left; background: var(--md-surface); border: 1px solid var(--md-line); border-radius: 14px; overflow: hidden; cursor: pointer; font-family: inherit; transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease; contain: layout paint; }
 .md-lib-card:focus-visible { outline: 2px solid var(--md-neon); outline-offset: 2px; }
-@keyframes mdCardIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 .md-lib-card:hover { transform: translateY(-3px); border-color: var(--card-accent); box-shadow: 0 10px 26px var(--md-shadow); }
-.md-lib-card:active { transform: scale(0.98); }
 .md-lib-card.is-live { border-color: var(--md-neon); box-shadow: 0 0 0 1px var(--md-neon), 0 0 18px var(--md-neon-glow); }
 .md-lib-card.is-picked { animation: mdPick 0.42s ease; }
 @keyframes mdPick { 0% { transform: scale(1); } 45% { transform: scale(0.94); } 100% { transform: scale(1); } }
@@ -26931,8 +26695,8 @@ ${ic('globe')}
 .md-lib-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.35s ease, opacity 0.3s ease; }
 .md-lib-cover img.is-broken { opacity: 0; }
 .md-lib-card:hover .md-lib-cover img { transform: scale(1.06); }
-.md-lib-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, transparent 52%, rgba(0, 0, 0, 0.42) 100%); }
-.md-lib-initials { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 900; font-style: italic; color: var(--card-accent); opacity: 0.65; letter-spacing: -1px; }
+.md-lib-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, transparent 52%, rgba(0,0,0,0.42) 100%); }
+.md-lib-initials { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 900; font-style: italic; color: var(--card-accent); opacity: 0.65; }
 .md-lib-type { position: absolute; top: 8px; left: 8px; width: 26px; height: 26px; border-radius: 8px; display: flex; align-items: center; justify-content: center; background: var(--md-scrim); color: var(--card-accent); border: 1px solid var(--md-line-2); backdrop-filter: blur(4px); }
 .md-lib-type svg { width: 14px; height: 14px; }
 .md-lib-custom { position: absolute; top: 8px; right: 8px; padding: 3px 8px; border-radius: var(--radius-full); background: var(--md-hot); color: var(--md-ink); font-size: 8.5px; font-weight: 900; letter-spacing: 0.8px; }
@@ -26940,7 +26704,7 @@ ${ic('globe')}
 .md-lib-card.is-live .md-lib-flag { opacity: 1; transform: translateY(0); }
 .md-lib-acts { position: absolute; top: 38px; right: 8px; display: flex; gap: 4px; opacity: 0; transform: translateY(-4px); transition: all 0.2s ease; }
 .md-lib-card:hover .md-lib-acts, .md-lib-card:focus-within .md-lib-acts { opacity: 1; transform: translateY(0); }
-.md-lib-edit, .md-lib-del { width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--md-line-2); background: var(--md-scrim); color: var(--md-ink-2); cursor: pointer; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(4px); transition: 0.16s; }
+.md-lib-edit, .md-lib-del { width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--md-line-2); background: var(--md-scrim); color: var(--md-ink-2); cursor: pointer; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(4px); }
 .md-lib-edit svg, .md-lib-del svg { width: 13px; height: 13px; }
 .md-lib-edit:hover { color: var(--md-cyan); border-color: var(--md-cyan); }
 .md-lib-del:hover { color: var(--md-danger); border-color: var(--md-danger); }
@@ -26949,11 +26713,10 @@ ${ic('globe')}
 .md-lib-title { font-size: 13px; font-weight: 800; color: var(--md-ink); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .md-lib-card.is-live .md-lib-title { color: var(--md-neon); }
 .md-lib-meta { font-size: 10.5px; font-weight: 600; color: var(--md-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.md-lib-id { font-family: var(--font-mono); font-size: 9.5px; color: var(--md-ink-3); background: var(--md-stage-dark); border: 1px solid var(--md-line); padding: 2px 7px; border-radius: 5px; align-self: flex-start; margin-top: 2px; cursor: pointer; transition: 0.16s; display: inline-flex; align-items: center; gap: 4px; }
+.md-lib-id { font-family: var(--font-mono); font-size: 9.5px; color: var(--md-ink-3); background: var(--md-stage-dark); border: 1px solid var(--md-line); padding: 2px 7px; border-radius: 5px; align-self: flex-start; margin-top: 2px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
 .md-lib-id svg { width: 10px; height: 10px; }
 .md-lib-id:hover { color: var(--md-neon); border-color: var(--md-neon); }
 .md-lib-id.is-copied { color: var(--md-ok); border-color: var(--md-ok); }
-/* Фантомная карточка создания — первый элемент сетки, размер как у обычной */
 .md-lib-create-card { background: transparent; border-style: dashed; border-color: var(--md-line-2); }
 .md-lib-create-card .md-lib-cover { background: transparent; display: flex; align-items: center; justify-content: center; }
 .md-lib-create-ic { display: flex; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 14px; background: var(--md-hot-dim); color: var(--md-hot); transition: 0.2s; }
@@ -26970,52 +26733,27 @@ ${ic('globe')}
 .md-lib-empty-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 @media (max-width: 1250px) { .md-grid { grid-template-columns: 1fr; } .md-lib-panel { height: 520px; } }
 @media (max-width: 900px) { .md-lib-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 720px) {
-  .md-lib-tools { flex-direction: column; align-items: stretch; }
-  .md-sort-btn { width: 100%; }
-  .md-sort-pop { left: 0; right: 0; }
-  .md-lib-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .md-seg-btn { padding: 8px 10px; font-size: 11px; }
-  .md-lib-acts { opacity: 1; transform: none; }
-}
+@media (max-width: 720px) { .md-lib-tools { flex-direction: column; align-items: stretch; } .md-sort-btn { width: 100%; } .md-sort-pop { left: 0; right: 0; } .md-lib-acts { opacity: 1; transform: none; } }
 @media (max-width: 480px) { .md-lib-grid { grid-template-columns: 1fr; } }
 
 --- START OF FILE widgets/media/dashboard/styles/stage.css ---
 
-/* ФАЙЛ: widgets/media/dashboard/styles/stage.css — v2 (единый тёмный стенд) */
-.md-stage {
-    position: relative; width: 100%;
-    aspect-ratio: 26 / 11; max-height: 360px; min-height: 220px;
-    border-radius: var(--radius-md);
-    border: 2px solid var(--md-line-2);
-    overflow: hidden;
-    background-color: var(--md-stage-dark);
-    background-image:
-        radial-gradient(circle at 50% 38%, var(--md-surface-2) 0%, transparent 68%),
-        linear-gradient(180deg, var(--md-surface) 0%, var(--md-stage-dark) 100%);
-    transition: border-color 0.35s ease, box-shadow 0.35s ease;
-    box-shadow: 0 0 30px var(--md-neon-dim), inset 0 0 70px rgba(0, 0, 0, 0.5);
-}
-.md-stage.is-off { box-shadow: inset 0 0 70px rgba(0, 0, 0, 0.5); border-color: var(--md-line); }
-
+/* ФАЙЛ: widgets/media/dashboard/styles/stage.css — v2 (страховочный стенд для старого Dashboard.js) */
+.md-stage { position: relative; width: 100%; aspect-ratio: 26 / 11; max-height: 360px; min-height: 220px; border-radius: var(--radius-md); border: 2px solid var(--md-line-2); overflow: hidden; background-color: var(--md-stage-dark); background-image: radial-gradient(circle at 50% 38%, var(--md-surface-2) 0%, transparent 68%), linear-gradient(180deg, var(--md-surface) 0%, var(--md-stage-dark) 100%); box-shadow: 0 0 30px var(--md-neon-dim), inset 0 0 70px rgba(0,0,0,0.5); }
+.md-stage.is-off { box-shadow: inset 0 0 70px rgba(0,0,0,0.5); border-color: var(--md-line); }
 .md-stage-frame { position: absolute; inset: 0; }
 .md-iframe { position: absolute; top: 50%; left: 50%; width: 520px; height: 220px; border: none; background: transparent; transform-origin: center center; overflow: hidden; }
-
 .md-stage-loading { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--md-stage-dark); color: var(--md-ink-3); font-weight: 700; font-size: 13px; transition: opacity 0.35s ease; }
 .md-stage-loading.is-hidden { opacity: 0; pointer-events: none; }
 .md-spinner { width: 18px; height: 18px; border: 2px solid var(--md-line-2); border-top-color: var(--md-neon); border-radius: 50%; animation: mdSpin 0.8s linear infinite; }
-
+@keyframes mdSpin { 100% { transform: rotate(360deg); } }
 .md-stage-hidden { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 20px; background: var(--md-scrim); backdrop-filter: blur(6px); transition: opacity 0.3s ease; }
 .md-stage-hidden.is-hidden { opacity: 0; pointer-events: none; }
-.md-stage-hidden-icon { color: var(--md-ink-3); opacity: 0.8; animation: mdFloat 3s infinite alternate ease-in-out; }
+.md-stage-hidden-icon { color: var(--md-ink-3); opacity: 0.8; }
 .md-stage-hidden-icon svg { width: 40px; height: 40px; }
-@keyframes mdFloat { 0% { transform: translateY(0); } 100% { transform: translateY(-7px); } }
 .md-stage-hidden-title { font-size: 17px; font-weight: 900; color: var(--md-ink); }
 .md-stage-hidden-sub { font-size: 12px; color: var(--md-ink-2); max-width: 380px; line-height: 1.5; }
-
-@media (max-width: 720px) {
-    .md-stage { aspect-ratio: 16 / 10; max-height: 300px; }
-}
+@media (max-width: 720px) { .md-stage { aspect-ratio: 16 / 10; max-height: 300px; } }
 
 --- START OF FILE widgets/panel/index.html ---
 
@@ -33724,35 +33462,23 @@ if (this.callbacks.onWidgetAction) this.callbacks.onWidgetAction(data.action, da
 
 --- START OF FILE widgets/shared/dashboardKit/commands.js ---
 
-/* ФАЙЛ: widgets/shared/dashboardKit/commands.js — v1 (модалка чат-команд: поиск, копирование, deep-link ?modal=commands) */
+/* ФАЙЛ: widgets/shared/dashboardKit/commands.js — v1 (модалка команд: поиск, копирование, deep-link ?modal=commands) */
 import { icons } from '../../../js/utils/icons.js';
 import { copyText } from '../../../js/utils/clipboard.js';
 import { setHashParams, getHashParams } from '../../../js/utils/hashParams.js';
-
 const ic = (n) => (typeof icons[n] === 'function' ? icons[n]() : '');
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const PARAM_VALUE = 'commands';
 const COPY_REVERT_MS = 1400;
-
-/**
- * Каталог: [{ cmd, copy, title }]. URL управляет модалкой:
- * открытие/закрытие идёт через хэш (?modal=commands), поэтому «Назад» и Esc работают.
- */
 export class CommandsDialog {
   constructor({ toast, widgetId, title, commands }) {
     this.toast = toast;
     this.widgetId = String(widgetId || '');
     this.title = String(title || 'Виджет');
     this.commands = Array.isArray(commands) ? commands.filter(c => c && c.cmd) : [];
-    this.root = null;
-    this.dialog = null;
-    this.filter = '';
-    this._timers = new Map();
-    this._onClick = null;
-    this._onInput = null;
-    this._onCancel = null;
+    this.root = null; this.dialog = null; this.filter = '';
+    this._timers = new Map(); this._onClick = null; this._onInput = null; this._onCancel = null;
   }
-
   mount(root) {
     this.root = root;
     const dlg = document.createElement('dialog');
@@ -33776,26 +33502,18 @@ export class CommandsDialog {
     root.appendChild(dlg);
     this.dialog = dlg;
     this._renderRows();
-
     this._onClick = (e) => {
       if (e.target === dlg) { this.closeViaHash(); return; }
       if (e.target.closest('[data-dk-cmd-close]')) { e.preventDefault(); this.closeViaHash(); return; }
       const row = e.target.closest('.dk-cmd-row');
       if (row) { e.preventDefault(); this._copy(row, row.getAttribute('data-copy') || ''); }
     };
-    this._onInput = (e) => {
-      if (e.target && e.target.id === 'dk-cmd-search') {
-        this.filter = e.target.value;
-        this._renderRows();
-      }
-    };
+    this._onInput = (e) => { if (e.target && e.target.id === 'dk-cmd-search') { this.filter = e.target.value; this._renderRows(); } };
     this._onCancel = (e) => { e.preventDefault(); this.closeViaHash(); };
     dlg.addEventListener('click', this._onClick);
     dlg.addEventListener('input', this._onInput);
     dlg.addEventListener('cancel', this._onCancel);
-    console.log(`[Kit:commands] смонтирован (${this.widgetId}), команд: ${this.commands.length}`);
   }
-
   unmount() {
     for (const t of this._timers.values()) clearTimeout(t);
     this._timers.clear();
@@ -33806,29 +33524,14 @@ export class CommandsDialog {
       if (this._onCancel) this.dialog.removeEventListener('cancel', this._onCancel);
       this.dialog.remove();
     }
-    this.dialog = null;
-    this.root = null;
+    this.dialog = null; this.root = null;
   }
-
-  /**唯一的 вход из кнопки шапки: меняем URL, роутер вернёт управление через setParam. */
-  openViaHash() {
-    setHashParams({ modal: PARAM_VALUE, id: this.widgetId });
-  }
-
+  openViaHash() { setHashParams({ modal: PARAM_VALUE, id: this.widgetId }); }
   closeViaHash() {
-    if (getHashParams().modal === PARAM_VALUE) {
-      setHashParams({ modal: null, id: this.widgetId });
-    } else {
-      this._close();
-    }
-  }
-
-  /** Вызывается из onParamsChange дашборда (и при mount для deep-link). */
-  setParam(params) {
-    if (params?.modal === PARAM_VALUE) this._open();
+    if (getHashParams().modal === PARAM_VALUE) setHashParams({ modal: null, id: this.widgetId });
     else this._close();
   }
-
+  setParam(params) { if (params?.modal === PARAM_VALUE) this._open(); else this._close(); }
   _open() {
     if (!this.dialog || this.dialog.open) return;
     try {
@@ -33840,27 +33543,19 @@ export class CommandsDialog {
       const btn = this.root?.querySelector('[data-dk-act="commands"]');
       if (btn) btn.setAttribute('aria-expanded', 'true');
       if (search) search.focus();
-      console.log(`[Kit:commands] открыт (${this.widgetId})`);
-    } catch (e) {
-      console.error('[Kit:commands] showModal упал:', e);
-    }
+    } catch (e) { console.error('[Kit:commands] showModal:', e); }
   }
-
   _close() {
     if (!this.dialog || !this.dialog.open) return;
     try { this.dialog.close(); } catch (e) {}
     const btn = this.root?.querySelector('[data-dk-act="commands"]');
     if (btn) { btn.setAttribute('aria-expanded', 'false'); btn.focus(); }
   }
-
   _visible() {
     const q = this.filter.trim().toLowerCase();
     if (!q) return this.commands;
-    return this.commands.filter(c =>
-      `${c.cmd} ${c.copy || ''} ${c.title || ''}`.toLowerCase().includes(q)
-    );
+    return this.commands.filter(c => `${c.cmd} ${c.copy || ''} ${c.title || ''}`.toLowerCase().includes(q));
   }
-
   _renderRows() {
     const list = this.dialog?.querySelector('#dk-cmd-list');
     const empty = this.dialog?.querySelector('#dk-cmd-empty');
@@ -33868,9 +33563,7 @@ export class CommandsDialog {
     const rows = this._visible();
     if (empty) {
       empty.classList.toggle('is-hidden', rows.length > 0);
-      empty.textContent = this.commands.length === 0
-        ? 'Для этого виджета чат-команд нет.'
-        : 'Ничего не найдено — попробуйте другой запрос.';
+      empty.textContent = this.commands.length === 0 ? 'Для этого виджета чат-команд нет.' : 'Ничего не найдено — попробуйте другой запрос.';
     }
     list.innerHTML = rows.map(c => `
 <button class="dk-cmd-row" type="button" role="listitem" data-copy="${esc(c.copy || c.cmd)}" title="Скопировать: ${esc(c.copy || c.cmd)}">
@@ -33879,14 +33572,10 @@ export class CommandsDialog {
 <span class="dk-cmd-ic">${ic('copy')}</span>
 </button>`).join('');
   }
-
   async _copy(row, text) {
     if (!text) return;
     const ok = await copyText(text);
-    if (!ok) {
-      this.toast?.error(`Не удалось скопировать. Команда: ${text}`);
-      return;
-    }
+    if (!ok) { this.toast?.error(`Не удалось скопировать. Команда: ${text}`); return; }
     this.toast?.success(`Скопировано: ${text}`);
     row.classList.add('is-copied');
     const iconEl = row.querySelector('.dk-cmd-ic');
@@ -33905,13 +33594,11 @@ export class CommandsDialog {
 
 --- START OF FILE widgets/shared/dashboardKit/header.js ---
 
-/* ФАЙЛ: widgets/shared/dashboardKit/header.js — v2 (+ стандартная кнопка сброса в шапке, arm-подтверждение) */
+/* ФАЙЛ: widgets/shared/dashboardKit/header.js — v2 (единая шапка + стандартный сброс с arm-подтверждением) */
 import { icons } from '../../../js/utils/icons.js';
-
 const ic = (n) => (typeof icons[n] === 'function' ? icons[n]() : '');
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const RESET_ARM_MS = 3000;
-
 function masterOn(cfg, state) {
   const master = cfg.master || {};
   if (!master.key) return false;
@@ -33920,26 +33607,17 @@ function masterOn(cfg, state) {
   if (raw === undefined) return Boolean(master.default);
   return raw === true || String(raw) === 'true';
 }
-
-/**
- * Разметка шапки. cfg:
- * { id, title, icon, commands:[...], reset:true,
- *   master:{ key,label,default,title,toastOn,toastOff } }
- * Порядок справа: [Команды] [⟳ превью] [🗑 сброс] [мастер-тумблер].
- */
 export function headerHtml(cfg, state) {
   const master = cfg.master || {};
   const on = masterOn(cfg, state);
   const hasCommands = Array.isArray(cfg.commands) && cfg.commands.length > 0;
   return `
 <header class="dk-head">
-<div class="dk-head-left">
-<h3 class="dk-title">${ic(cfg.icon)} ${esc(cfg.title)}</h3>
-</div>
+<div class="dk-head-left"><h3 class="dk-title">${ic(cfg.icon)} ${esc(cfg.title)}</h3></div>
 <div class="dk-head-right">
-${hasCommands ? `<button class="dk-btn dk-btn-ghost dk-btn-sm" type="button" data-dk-act="commands" aria-haspopup="dialog" aria-expanded="false" title="Команды чата для этого виджета — клик по строке копирует">${ic('twitch')} Команды</button>` : ''}
+${hasCommands ? `<button class="dk-btn dk-btn-ghost dk-btn-sm" type="button" data-dk-act="commands" aria-haspopup="dialog" aria-expanded="false" title="Команды чата — клик по строке копирует">${ic('twitch')} Команды</button>` : ''}
 <button class="dk-icon-btn" type="button" data-dk-act="refresh" title="Перезапустить превью виджета" aria-label="Перезапустить превью">${ic('sync')}</button>
-${cfg.reset ? `<button class="dk-icon-btn is-danger" type="button" data-dk-act="reset" title="Сбросить настройки виджета к значениям по умолчанию (свои карточки сохранятся)" aria-label="Сбросить настройки">${ic('trash')}</button>` : ''}
+${cfg.reset ? `<button class="dk-icon-btn is-danger" type="button" data-dk-act="reset" title="Сбросить настройки виджета (свои карточки сохранятся)" aria-label="Сбросить настройки">${ic('trash')}</button>` : ''}
 ${master.key ? `
 <label class="dk-toggle" title="${esc(master.title || 'Показать / скрыть виджет на стриме')}">
 <span>${esc(master.label || 'ВКЛ.')}</span>
@@ -33949,22 +33627,13 @@ ${master.key ? `
 </div>
 </header>`;
 }
-
 export class DashboardHeader {
   constructor({ store, toast, cfg, onRefresh, onCommands, onReset }) {
-    this.store = store;
-    this.toast = toast;
-    this.cfg = cfg || {};
-    this.onRefresh = onRefresh;
-    this.onCommands = onCommands;
-    this.onReset = onReset;
-    this.root = null;
-    this.resetArmed = false;
-    this.resetTimer = null;
-    this._click = null;
-    this._change = null;
+    this.store = store; this.toast = toast; this.cfg = cfg || {};
+    this.onRefresh = onRefresh; this.onCommands = onCommands; this.onReset = onReset;
+    this.root = null; this.resetArmed = false; this.resetTimer = null;
+    this._click = null; this._change = null;
   }
-
   mount(root) {
     this.root = root;
     this._click = (e) => {
@@ -33975,20 +33644,11 @@ export class DashboardHeader {
         e.preventDefault();
         btn.classList.add('is-spin');
         setTimeout(() => { if (btn.isConnected) btn.classList.remove('is-spin'); }, 900);
-        try {
-          if (typeof this.onRefresh === 'function') this.onRefresh();
-          this.toast?.info('Превью перезапущено.');
-        } catch (err) {
-          console.error('[Kit:header] Перезапуск превью упал:', err);
-          this.toast?.error('Не удалось перезапустить превью.');
-        }
+        try { if (this.onRefresh) this.onRefresh(); this.toast?.info('Превью перезапущено.'); }
+        catch (err) { console.error('[Kit:header] refresh:', err); this.toast?.error('Не удалось перезапустить превью.'); }
       } else if (act === 'commands') {
         e.preventDefault();
-        try {
-          if (typeof this.onCommands === 'function') this.onCommands();
-        } catch (err) {
-          console.error('[Kit:header] Открытие команд упало:', err);
-        }
+        try { if (this.onCommands) this.onCommands(); } catch (err) { console.error('[Kit:header] commands:', err); }
       } else if (act === 'reset') {
         e.preventDefault();
         this._resetClick(btn);
@@ -34001,53 +33661,31 @@ export class DashboardHeader {
       const master = this.cfg.master || {};
       try {
         this.store.updateConfig({ widgets: { [this.cfg.id]: { [key]: t.checked } } });
-        const onText = master.toastOn || 'Виджет показан на стриме.';
-        const offText = master.toastOff || 'Виджет скрыт со стрима.';
-        this.toast?.show(t.checked ? onText : offText, t.checked ? 'success' : 'info');
-        console.log(`[Kit:header] ${this.cfg.id}.${key} → ${t.checked}`);
-      } catch (err) {
-        console.error('[Kit:header] Мастер-тумблер не сохранился:', err);
-        this.toast?.error('Настройка не сохранилась.');
-      }
+        this.toast?.show(t.checked ? (master.toastOn || 'Виджет показан на стриме.') : (master.toastOff || 'Виджет скрыт со стрима.'), t.checked ? 'success' : 'info');
+      } catch (err) { console.error('[Kit:header] master:', err); this.toast?.error('Настройка не сохранилась.'); }
     };
     root.addEventListener('click', this._click);
     root.addEventListener('change', this._change);
-    console.log(`[Kit:header] смонтирован (${this.cfg.id})`);
   }
-
   _disarmReset() {
     this.resetArmed = false;
     if (this.resetTimer) { clearTimeout(this.resetTimer); this.resetTimer = null; }
     const btn = this.root?.querySelector('[data-dk-act="reset"]');
-    if (btn) {
-      btn.classList.remove('is-armed');
-      btn.innerHTML = ic('trash');
-      btn.title = 'Сбросить настройки виджета к значениям по умолчанию (свои карточки сохранятся)';
-    }
+    if (btn) { btn.classList.remove('is-armed'); btn.innerHTML = ic('trash'); btn.title = 'Сбросить настройки виджета (свои карточки сохранятся)'; }
   }
-
   _resetClick(btn) {
     if (!this.resetArmed) {
       this.resetArmed = true;
-      btn.classList.add('is-armed');
-      btn.innerHTML = ic('check');
-      btn.title = 'Подтвердите сброс настроек';
+      btn.classList.add('is-armed'); btn.innerHTML = ic('check'); btn.title = 'Подтвердите сброс';
       this.toast?.info('Сброс настроек — подтвердите повторным нажатием. Свои карточки не удаляются.');
       if (this.resetTimer) clearTimeout(this.resetTimer);
       this.resetTimer = setTimeout(() => this._disarmReset(), RESET_ARM_MS);
       return;
     }
     this._disarmReset();
-    try {
-      if (typeof this.onReset === 'function') this.onReset();
-      else this.store.resetWidgetToDefaults(this.cfg.id);
-      console.log(`[Kit:header] ${this.cfg.id} сброшен к настройкам по умолчанию`);
-    } catch (err) {
-      console.error('[Kit:header] Сброс не удался:', err);
-      this.toast?.error('Сброс не удался.');
-    }
+    try { if (this.onReset) this.onReset(); else this.store.resetWidgetToDefaults(this.cfg.id); }
+    catch (err) { console.error('[Kit:header] reset:', err); this.toast?.error('Сброс не удался.'); }
   }
-
   unmount() {
     if (this.resetTimer) { clearTimeout(this.resetTimer); this.resetTimer = null; }
     this.resetArmed = false;
@@ -34055,11 +33693,8 @@ export class DashboardHeader {
       if (this._click) this.root.removeEventListener('click', this._click);
       if (this._change) this.root.removeEventListener('change', this._change);
     }
-    this.root = null;
-    this._click = null;
-    this._change = null;
+    this.root = null; this._click = null; this._change = null;
   }
-
   sync(state) {
     if (!this.root) return;
     const el = this.root.querySelector('[data-dk-master]');
@@ -34071,7 +33706,7 @@ export class DashboardHeader {
 
 --- START OF FILE widgets/shared/dashboardKit/index.js ---
 
-/* ФАЙЛ: widgets/shared/dashboardKit/index.js — v1 (точка входа kit + идемпотентная загрузка его стилей) */
+/* ФАЙЛ: widgets/shared/dashboardKit/index.js — v1 (точка входа kit + идемпотентная загрузка стилей) */
 export { headerHtml, DashboardHeader } from './header.js';
 export { CommandsDialog } from './commands.js';
 export { stageHtml, DashboardStage } from './stage.js';
@@ -34095,16 +33730,10 @@ function loadOneCss({ id, href }) {
     link.href = href;
     link.dataset.loaded = '0';
     link.onload = () => { link.dataset.loaded = '1'; resolve(true); };
-    link.onerror = () => {
-      console.error('[Kit:css] Файл стиля не загрузился:', href);
-      link.remove();
-      resolve(false);
-    };
+    link.onerror = () => { console.error('[Kit:css] не загрузился:', href); link.remove(); resolve(false); };
     document.head.appendChild(link);
   });
 }
-
-/** Никогда не реджектится; при сбое повторит попытку при следующем вызове. */
 export function preloadKit() {
   if (kitPromise) return kitPromise;
   const t0 = performance.now();
@@ -34113,9 +33742,7 @@ export function preloadKit() {
     return ok;
   });
   let timer = null;
-  const guard = new Promise((resolve) => {
-    timer = setTimeout(() => { console.warn('[Kit:css] таймаут загрузки стилей'); resolve(false); }, KIT_TIMEOUT);
-  });
+  const guard = new Promise((resolve) => { timer = setTimeout(() => { console.warn('[Kit:css] таймаут'); resolve(false); }, KIT_TIMEOUT); });
   kitPromise = Promise.race([load, guard]).then((ok) => {
     if (timer) { clearTimeout(timer); timer = null; }
     if (!ok) kitPromise = null;
@@ -34126,21 +33753,11 @@ export function preloadKit() {
 
 --- START OF FILE widgets/shared/dashboardKit/stage.js ---
 
-/* ФАЙЛ: widgets/shared/dashboardKit/stage.js — v1 (универсальный стенд: режимы widget/scene, loading/off, iframe настоящего виджета) */
+/* ФАЙЛ: widgets/shared/dashboardKit/stage.js — v2 (универсальный стенд widget/scene + кэш размера) */
 import { icons } from '../../../js/utils/icons.js';
-
 const ic = (n) => (typeof icons[n] === 'function' ? icons[n]() : '');
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const LOAD_TIMEOUT = 6000;
-
-/**
- * cfg: {
- *   id, mode: 'widget'|'scene', src, width, height, fit?,
- *   ratio?, maxHeight?, minHeight?, requestAction?,
- *   off: { title, sub, showLabel } | false,
- *   mockHtml?, hudHtml?, onShow?
- * }
- */
 export function stageHtml(cfg) {
   const mode = cfg.mode === 'scene' ? 'scene' : 'widget';
   const style = `--dk-ratio:${cfg.ratio || '16 / 9'};--dk-max:${Number(cfg.maxHeight) || 360}px;--dk-min:${Number(cfg.minHeight) || 220}px;`;
@@ -34152,11 +33769,7 @@ export function stageHtml(cfg) {
 <button class="dk-btn dk-btn-primary" type="button" data-dk-act="stage-show">${ic('power')} ${esc(cfg.off?.showLabel || 'Показать на экране')}</button>
 </div>`;
   const body = mode === 'scene'
-    ? `
-<div class="dk-stage-inner" id="dk-stage-inner">
-${cfg.mockHtml ? `<div class="dk-stage-mock">${cfg.mockHtml}</div>` : ''}
-<div class="dk-frame-host" id="dk-stage-frame"></div>
-</div>`
+    ? `<div class="dk-stage-inner" id="dk-stage-inner">${cfg.mockHtml ? `<div class="dk-stage-mock">${cfg.mockHtml}</div>` : ''}<div class="dk-frame-host" id="dk-stage-frame"></div></div>`
     : `<div class="dk-stage-frame" id="dk-stage-frame"></div>`;
   return `
 <div class="dk-stage" id="dk-stage" data-mode="${mode}" style="${style}">
@@ -34166,54 +33779,36 @@ ${off}
 ${cfg.hudHtml ? `<div class="dk-stage-hud">${cfg.hudHtml}</div>` : ''}
 </div>`;
 }
-
 export class DashboardStage {
   constructor({ store, toast, cfg }) {
-    this.store = store;
-    this.toast = toast;
-    this.cfg = cfg || {};
+    this.store = store; this.toast = toast; this.cfg = cfg || {};
     this.mode = this.cfg.mode === 'scene' ? 'scene' : 'widget';
-    this.root = null;
-    this.iframe = null;
-    this.loaded = false;
-    this.resizeObs = null;
-    this.loadTimer = null;
-    this._click = null;
+    this.root = null; this.iframe = null; this.loaded = false;
+    this.resizeObs = null; this.loadTimer = null; this._click = null;
+    this._sw = null; this._sh = null; this._target = null;
   }
-
   mount(root) {
     this.root = root;
     this._click = (e) => {
       const btn = e.target.closest('[data-dk-act="stage-show"]');
       if (!btn || btn.disabled) return;
       e.preventDefault();
-      try {
-        if (typeof this.cfg.onShow === 'function') this.cfg.onShow();
-      } catch (err) {
-        console.error('[Kit:stage] onShow упал:', err);
-        this.toast?.error('Настройка не сохранилась.');
-      }
+      try { if (this.cfg.onShow) this.cfg.onShow(); }
+      catch (err) { console.error('[Kit:stage] onShow:', err); this.toast?.error('Настройка не сохранилась.'); }
     };
     root.addEventListener('click', this._click);
     const stage = document.getElementById('dk-stage');
     this.resizeObs = new ResizeObserver(() => this.scale());
     if (stage) this.resizeObs.observe(stage);
     this.createIframe();
-    console.log(`[Kit:stage] смонтирован (${this.cfg.id}, ${this.mode})`);
   }
-
   unmount() {
     if (this.root && this._click) this.root.removeEventListener('click', this._click);
     if (this.resizeObs) { this.resizeObs.disconnect(); this.resizeObs = null; }
     this.destroyIframe();
     this.root = null;
   }
-
-  refresh() {
-    this.destroyIframe();
-    this.createIframe();
-  }
-
+  refresh() { this.destroyIframe(); this.createIframe(); }
   createIframe() {
     if (this.iframe) return;
     const frame = document.getElementById('dk-stage-frame');
@@ -34226,7 +33821,6 @@ export class DashboardStage {
     f.className = 'dk-iframe';
     f.title = `Превью: ${this.cfg.title || this.cfg.id || 'виджет'}`;
     f.setAttribute('scrolling', 'no');
-    // Относительный путь: работает и в Electron (file://), и по http.
     f.src = `${this.cfg.src}?preview=1&cb=${Date.now()}`;
     f.onload = () => {
       if (this.iframe !== f) return;
@@ -34234,9 +33828,7 @@ export class DashboardStage {
       const l = document.getElementById('dk-stage-loading');
       if (l) l.classList.add('is-hidden');
       this.scale();
-      if (this.cfg.requestAction) {
-        try { this.store.broadcastAction(this.cfg.requestAction, {}); } catch (e) {}
-      }
+      if (this.cfg.requestAction) { try { this.store.broadcastAction(this.cfg.requestAction, {}); } catch (e) {} }
     };
     f.onerror = () => {
       if (this.iframe !== f) return;
@@ -34248,52 +33840,31 @@ export class DashboardStage {
     this.iframe = f;
     clearTimeout(this.loadTimer);
     this.loadTimer = setTimeout(() => {
-      if (!this.loaded) {
-        const l = document.getElementById('dk-stage-loading');
-        if (l) l.classList.add('is-hidden');
-      }
+      if (!this.loaded) { const l = document.getElementById('dk-stage-loading'); if (l) l.classList.add('is-hidden'); }
     }, LOAD_TIMEOUT);
     this.scale();
   }
-
   destroyIframe() {
-    clearTimeout(this.loadTimer);
-    this.loadTimer = null;
-    if (this.iframe) {
-      const f = this.iframe;
-      this.iframe = null;
-      try { f.src = 'about:blank'; } catch (e) {}
-      f.remove();
-    }
+    clearTimeout(this.loadTimer); this.loadTimer = null;
+    if (this.iframe) { const f = this.iframe; this.iframe = null; try { f.src = 'about:blank'; } catch (e) {} f.remove(); }
     document.querySelectorAll('iframe#dk-preview-iframe').forEach(f => f.remove());
-    this.loaded = false;
+    this.loaded = false; this._sw = null; this._sh = null; this._target = null;
   }
-
   scale() {
     const stage = document.getElementById('dk-stage');
     if (!stage) return;
-    const w = stage.clientWidth;
-    const h = stage.clientHeight;
+    const w = stage.clientWidth, h = stage.clientHeight;
     if (w <= 0 || h <= 0) return;
-    const W = Number(this.cfg.width) || 1920;
-    const H = Number(this.cfg.height) || 1080;
-    if (this.mode === 'scene') {
-      const inner = document.getElementById('dk-stage-inner');
-      if (!inner) return;
-      const s = Math.min(w / W, h / H) * (Number(this.cfg.fit) || 0.97);
-      inner.style.width = `${W}px`;
-      inner.style.height = `${H}px`;
-      inner.style.transform = `translate(-50%, -50%) scale(${s.toFixed(4)})`;
-    } else {
-      if (!this.iframe) return;
-      const s = Math.min(w / W, h / H) * (Number(this.cfg.fit) || 0.92);
-      this.iframe.style.width = `${W}px`;
-      this.iframe.style.height = `${H}px`;
-      this.iframe.style.transform = `translate(-50%, -50%) scale(${s.toFixed(4)})`;
-    }
+    const target = this.mode === 'scene' ? document.getElementById('dk-stage-inner') : this.iframe;
+    if (!target) return;
+    if (this._sw === w && this._sh === h && this._target === target) return;
+    this._sw = w; this._sh = h; this._target = target;
+    const W = Number(this.cfg.width) || 1920, H = Number(this.cfg.height) || 1080;
+    const s = Math.min(w / W, h / H) * (Number(this.cfg.fit) || (this.mode === 'scene' ? 0.97 : 0.92));
+    target.style.width = `${W}px`;
+    target.style.height = `${H}px`;
+    target.style.transform = `translate(-50%, -50%) scale(${s.toFixed(4)})`;
   }
-
-  /** visible вычисляет сам дашборд (у каждого виджета свои условия видимости). */
   evaluate(visible) {
     const stage = document.getElementById('dk-stage');
     if (stage) stage.classList.toggle('is-off', !visible);
@@ -34307,14 +33878,11 @@ export class DashboardStage {
 
 --- START OF FILE widgets/shared/dashboardKit/styles.css ---
 
-/* ФАЙЛ: widgets/shared/dashboardKit/styles.css — v2 (+ danger/armed для кнопки сброса в шапке) */
-
-/* ---------- Шапка ---------- */
+/* ФАЙЛ: widgets/shared/dashboardKit/styles.css — v2 (шапка, стенд, модалка команд) */
 .dk-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); flex-wrap: wrap; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border-subtle); }
 .dk-head-left, .dk-head-right { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; }
 .dk-title { font-size: 18px; font-weight: 800; display: flex; align-items: center; gap: 8px; color: var(--text-primary); margin-right: 6px; }
 .dk-title svg { color: var(--accent-secondary); }
-
 .dk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 10px 16px; border-radius: var(--radius-sm); border: 1px solid var(--border-hover); background: var(--bg-surface); color: var(--text-primary); font-family: inherit; font-size: 12px; font-weight: 800; letter-spacing: 0.4px; cursor: pointer; transition: all 0.2s ease; white-space: nowrap; }
 .dk-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
 .dk-btn:hover:not(:disabled) { transform: translateY(-1px); }
@@ -34325,7 +33893,6 @@ export class DashboardStage {
 .dk-btn-primary:hover:not(:disabled) { box-shadow: 0 0 22px var(--accent-glow); }
 .dk-btn-ghost { background: transparent; color: var(--text-secondary); }
 .dk-btn-ghost:hover:not(:disabled) { color: var(--color-info); border-color: var(--color-info); background: var(--color-info-dim); }
-
 .dk-icon-btn { width: 38px; height: 38px; border-radius: var(--radius-sm); border: 1px solid var(--border-hover); background: var(--bg-input); color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: 0.2s; }
 .dk-icon-btn svg { width: 18px; height: 18px; }
 .dk-icon-btn:hover:not(:disabled) { color: var(--accent-primary); border-color: var(--accent-primary); box-shadow: 0 0 12px var(--accent-primary-dim); }
@@ -34335,7 +33902,6 @@ export class DashboardStage {
 .dk-icon-btn.is-armed { background: var(--color-danger); border-color: var(--color-danger); color: var(--text-primary); animation: dkPulse 0.9s infinite alternate ease-in-out; }
 @keyframes dkSpin { 100% { transform: rotate(360deg); } }
 @keyframes dkPulse { 0% { opacity: 0.75; transform: scale(0.96); } 100% { opacity: 1; transform: scale(1.04); } }
-
 .dk-toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; padding: 7px 12px; background: var(--bg-input); border-radius: var(--radius-sm); border: 1px solid var(--border-hover); transition: border-color 0.2s; }
 .dk-toggle:hover { border-color: var(--accent-primary); }
 .dk-toggle > span { font-size: 10px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; color: var(--text-muted); white-space: nowrap; }
@@ -34344,24 +33910,7 @@ export class DashboardStage {
 .dk-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: var(--text-primary); border-radius: 50%; transition: 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
 .dk-toggle input:checked + .dk-track { background: var(--accent-primary); box-shadow: 0 0 10px var(--accent-glow); }
 .dk-toggle input:checked + .dk-track::after { transform: translateX(16px); background: var(--bg-app); }
-
-/* ---------- Стенд ---------- */
-.dk-stage {
-  --dk-shadow: rgba(0, 0, 0, 0.5);
-  position: relative; width: 100%;
-  aspect-ratio: var(--dk-ratio, 16 / 9);
-  max-height: var(--dk-max, 360px);
-  min-height: var(--dk-min, 220px);
-  border-radius: var(--radius-md);
-  border: 2px solid var(--border-hover);
-  overflow: hidden;
-  background-color: var(--bg-app);
-  background-image:
-    radial-gradient(circle at 50% 40%, var(--bg-surface-hover) 0%, transparent 66%),
-    linear-gradient(180deg, var(--bg-surface) 0%, var(--bg-app) 100%);
-  transition: border-color 0.35s ease, box-shadow 0.35s ease;
-  box-shadow: 0 0 30px var(--accent-primary-dim), inset 0 0 70px var(--dk-shadow);
-}
+.dk-stage { --dk-shadow: rgba(0,0,0,0.5); position: relative; width: 100%; aspect-ratio: var(--dk-ratio, 16/9); max-height: var(--dk-max, 360px); min-height: var(--dk-min, 220px); border-radius: var(--radius-md); border: 2px solid var(--border-hover); overflow: hidden; background-color: var(--bg-app); background-image: radial-gradient(circle at 50% 40%, var(--bg-surface-hover) 0%, transparent 66%), linear-gradient(180deg, var(--bg-surface) 0%, var(--bg-app) 100%); transition: border-color 0.35s ease, box-shadow 0.35s ease; box-shadow: 0 0 30px var(--accent-primary-dim), inset 0 0 70px var(--dk-shadow); }
 .dk-stage.is-off { box-shadow: inset 0 0 70px var(--dk-shadow); border-color: var(--border-subtle); }
 .dk-stage-frame { position: absolute; inset: 0; z-index: 2; }
 .dk-iframe { position: absolute; top: 50%; left: 50%; border: none; background: transparent; transform-origin: center center; overflow: hidden; display: block; }
@@ -34369,11 +33918,9 @@ export class DashboardStage {
 .dk-stage-inner { position: absolute; top: 50%; left: 50%; transform-origin: center center; z-index: 2; }
 .dk-frame-host { position: absolute; inset: 0; }
 .dk-stage-mock { position: absolute; inset: 0; }
-
 .dk-stage-loading { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--bg-app); color: var(--text-muted); font-weight: 700; font-size: 13px; transition: opacity 0.35s ease; }
 .dk-stage-loading.is-hidden { opacity: 0; pointer-events: none; }
 .dk-spinner { width: 18px; height: 18px; border: 2px solid var(--border-hover); border-top-color: var(--accent-primary); border-radius: 50%; animation: dkSpin 0.8s linear infinite; }
-
 .dk-stage-off { position: absolute; inset: 0; z-index: 7; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 20px; background: var(--bg-modal); backdrop-filter: blur(6px); transition: opacity 0.3s ease; }
 .dk-stage-off.is-hidden { opacity: 0; pointer-events: none; }
 .dk-stage-off-icon { color: var(--text-muted); opacity: 0.8; animation: dkFloat 3s infinite alternate ease-in-out; }
@@ -34381,26 +33928,21 @@ export class DashboardStage {
 @keyframes dkFloat { 0% { transform: translateY(0); } 100% { transform: translateY(-7px); } }
 .dk-stage-off-title { font-size: 17px; font-weight: 900; color: var(--text-primary); }
 .dk-stage-off-sub { font-size: 12px; color: var(--text-secondary); max-width: 420px; line-height: 1.5; }
-
 .dk-stage-hud { position: absolute; top: 12px; left: 12px; z-index: 8; display: flex; gap: 8px; pointer-events: none; }
 .dk-hud-chip { padding: 6px 13px; border-radius: var(--radius-full); background: var(--bg-modal); border: 1px solid var(--border-hover); color: var(--text-secondary); font-size: 10.5px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; backdrop-filter: blur(8px); }
-
-/* ---------- Модалка команд ---------- */
 .dk-cmd-dialog { width: min(720px, 92vw); max-width: 720px; }
 .dk-cmd-body { display: flex; flex-direction: column; gap: 12px; max-height: min(62vh, 560px); }
 .dk-cmd-search { position: relative; display: flex; align-items: center; }
 .dk-cmd-search svg { position: absolute; left: 12px; width: 14px; height: 14px; color: var(--text-muted); pointer-events: none; }
 .dk-cmd-search input { width: 100%; background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 10px 12px 10px 34px; color: var(--text-primary); font-family: inherit; font-size: 13px; outline: none; transition: 0.2s; }
 .dk-cmd-search input:focus { border-color: var(--accent-primary); box-shadow: 0 0 10px var(--accent-primary-dim); }
-
-.dk-cmd-thead { display: grid; grid-template-columns: minmax(120px, 200px) minmax(0, 1fr) 22px; gap: 12px; padding: 0 12px; font-size: 9.5px; font-weight: 900; letter-spacing: 1.2px; text-transform: uppercase; color: var(--text-muted); }
+.dk-cmd-thead { display: grid; grid-template-columns: minmax(120px,200px) minmax(0,1fr) 22px; gap: 12px; padding: 0 12px; font-size: 9.5px; font-weight: 900; letter-spacing: 1.2px; text-transform: uppercase; color: var(--text-muted); }
 .dk-cmd-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; padding-right: 4px; }
 .dk-cmd-list::-webkit-scrollbar { width: 8px; }
 .dk-cmd-list::-webkit-scrollbar-track { background: var(--bg-app); border-radius: 5px; }
 .dk-cmd-list::-webkit-scrollbar-thumb { background: var(--accent-primary-dim); border-radius: 5px; }
 .dk-cmd-list::-webkit-scrollbar-thumb:hover { background: var(--accent-primary); }
-
-.dk-cmd-row { display: grid; grid-template-columns: minmax(120px, 200px) minmax(0, 1fr) 22px; gap: 12px; align-items: center; width: 100%; padding: 10px 12px; text-align: left; background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); cursor: pointer; font-family: inherit; transition: all 0.18s ease; }
+.dk-cmd-row { display: grid; grid-template-columns: minmax(120px,200px) minmax(0,1fr) 22px; gap: 12px; align-items: center; width: 100%; padding: 10px 12px; text-align: left; background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); cursor: pointer; font-family: inherit; transition: all 0.18s ease; }
 .dk-cmd-row:hover { border-color: var(--accent-primary); background: var(--accent-primary-dim); transform: translateY(-1px); }
 .dk-cmd-row:active { transform: scale(0.985); }
 .dk-cmd-row code { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--accent-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -34410,22 +33952,20 @@ export class DashboardStage {
 .dk-cmd-row:hover .dk-cmd-ic { opacity: 1; color: var(--accent-primary); }
 .dk-cmd-row.is-copied { border-color: var(--color-success); background: var(--color-success-dim); }
 .dk-cmd-row.is-copied .dk-cmd-ic { opacity: 1; color: var(--color-success); }
-
 .dk-cmd-empty { padding: 26px 12px; text-align: center; font-size: 12.5px; color: var(--text-muted); line-height: 1.6; }
 .dk-cmd-empty.is-hidden { display: none; }
 .dk-cmd-note { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 600; color: var(--text-muted); line-height: 1.5; }
 .dk-cmd-note svg { width: 14px; height: 14px; color: var(--accent-secondary); flex-shrink: 0; }
-
 @media (max-width: 720px) {
-  .dk-head { flex-direction: column; align-items: flex-start; }
-  .dk-stage { max-height: min(var(--dk-max, 360px), 300px); }
-  .dk-cmd-thead { display: none; }
-  .dk-cmd-row { grid-template-columns: minmax(0, 1fr) 22px; }
-  .dk-cmd-row code { grid-column: 1 / -1; }
+.dk-head { flex-direction: column; align-items: flex-start; }
+.dk-stage { max-height: min(var(--dk-max, 360px), 300px); }
+.dk-cmd-thead { display: none; }
+.dk-cmd-row { grid-template-columns: minmax(0,1fr) 22px; }
+.dk-cmd-row code { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dk-stage-off-icon, .dk-spinner, .dk-icon-btn.is-spin svg, .dk-icon-btn.is-armed { animation: none !important; }
-  .dk-btn, .dk-cmd-row, .dk-toggle, .dk-track, .dk-track::after { transition: none !important; }
+.dk-stage-off-icon, .dk-spinner, .dk-icon-btn.is-spin svg, .dk-icon-btn.is-armed { animation: none !important; }
+.dk-btn, .dk-cmd-row, .dk-toggle, .dk-track, .dk-track::after { transition: none !important; }
 }
 
 --- START OF FILE widgets/shared/sceneDashboard/styles/base.css ---

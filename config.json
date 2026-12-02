@@ -170,7 +170,7 @@
     },
     "media": {
       "isActive": false,
-      "libId": "atomic",
+      "libId": "cs2",
       "ytLink": "",
       "autoColor": true,
       "accentColor": "#ff4d85",

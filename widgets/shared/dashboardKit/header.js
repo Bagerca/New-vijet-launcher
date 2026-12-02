@@ -1,10 +1,8 @@
-/* ФАЙЛ: widgets/shared/dashboardKit/header.js — v2 (+ стандартная кнопка сброса в шапке, arm-подтверждение) */
+/* ФАЙЛ: widgets/shared/dashboardKit/header.js — v2 (единая шапка + стандартный сброс с arm-подтверждением) */
 import { icons } from '../../../js/utils/icons.js';
-
 const ic = (n) => (typeof icons[n] === 'function' ? icons[n]() : '');
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const RESET_ARM_MS = 3000;
-
 function masterOn(cfg, state) {
   const master = cfg.master || {};
   if (!master.key) return false;
@@ -13,26 +11,17 @@ function masterOn(cfg, state) {
   if (raw === undefined) return Boolean(master.default);
   return raw === true || String(raw) === 'true';
 }
-
-/**
- * Разметка шапки. cfg:
- * { id, title, icon, commands:[...], reset:true,
- *   master:{ key,label,default,title,toastOn,toastOff } }
- * Порядок справа: [Команды] [⟳ превью] [🗑 сброс] [мастер-тумблер].
- */
 export function headerHtml(cfg, state) {
   const master = cfg.master || {};
   const on = masterOn(cfg, state);
   const hasCommands = Array.isArray(cfg.commands) && cfg.commands.length > 0;
   return `
 <header class="dk-head">
-<div class="dk-head-left">
-<h3 class="dk-title">${ic(cfg.icon)} ${esc(cfg.title)}</h3>
-</div>
+<div class="dk-head-left"><h3 class="dk-title">${ic(cfg.icon)} ${esc(cfg.title)}</h3></div>
 <div class="dk-head-right">
-${hasCommands ? `<button class="dk-btn dk-btn-ghost dk-btn-sm" type="button" data-dk-act="commands" aria-haspopup="dialog" aria-expanded="false" title="Команды чата для этого виджета — клик по строке копирует">${ic('twitch')} Команды</button>` : ''}
+${hasCommands ? `<button class="dk-btn dk-btn-ghost dk-btn-sm" type="button" data-dk-act="commands" aria-haspopup="dialog" aria-expanded="false" title="Команды чата — клик по строке копирует">${ic('twitch')} Команды</button>` : ''}
 <button class="dk-icon-btn" type="button" data-dk-act="refresh" title="Перезапустить превью виджета" aria-label="Перезапустить превью">${ic('sync')}</button>
-${cfg.reset ? `<button class="dk-icon-btn is-danger" type="button" data-dk-act="reset" title="Сбросить настройки виджета к значениям по умолчанию (свои карточки сохранятся)" aria-label="Сбросить настройки">${ic('trash')}</button>` : ''}
+${cfg.reset ? `<button class="dk-icon-btn is-danger" type="button" data-dk-act="reset" title="Сбросить настройки виджета (свои карточки сохранятся)" aria-label="Сбросить настройки">${ic('trash')}</button>` : ''}
 ${master.key ? `
 <label class="dk-toggle" title="${esc(master.title || 'Показать / скрыть виджет на стриме')}">
 <span>${esc(master.label || 'ВКЛ.')}</span>
@@ -42,22 +31,13 @@ ${master.key ? `
 </div>
 </header>`;
 }
-
 export class DashboardHeader {
   constructor({ store, toast, cfg, onRefresh, onCommands, onReset }) {
-    this.store = store;
-    this.toast = toast;
-    this.cfg = cfg || {};
-    this.onRefresh = onRefresh;
-    this.onCommands = onCommands;
-    this.onReset = onReset;
-    this.root = null;
-    this.resetArmed = false;
-    this.resetTimer = null;
-    this._click = null;
-    this._change = null;
+    this.store = store; this.toast = toast; this.cfg = cfg || {};
+    this.onRefresh = onRefresh; this.onCommands = onCommands; this.onReset = onReset;
+    this.root = null; this.resetArmed = false; this.resetTimer = null;
+    this._click = null; this._change = null;
   }
-
   mount(root) {
     this.root = root;
     this._click = (e) => {
@@ -68,20 +48,11 @@ export class DashboardHeader {
         e.preventDefault();
         btn.classList.add('is-spin');
         setTimeout(() => { if (btn.isConnected) btn.classList.remove('is-spin'); }, 900);
-        try {
-          if (typeof this.onRefresh === 'function') this.onRefresh();
-          this.toast?.info('Превью перезапущено.');
-        } catch (err) {
-          console.error('[Kit:header] Перезапуск превью упал:', err);
-          this.toast?.error('Не удалось перезапустить превью.');
-        }
+        try { if (this.onRefresh) this.onRefresh(); this.toast?.info('Превью перезапущено.'); }
+        catch (err) { console.error('[Kit:header] refresh:', err); this.toast?.error('Не удалось перезапустить превью.'); }
       } else if (act === 'commands') {
         e.preventDefault();
-        try {
-          if (typeof this.onCommands === 'function') this.onCommands();
-        } catch (err) {
-          console.error('[Kit:header] Открытие команд упало:', err);
-        }
+        try { if (this.onCommands) this.onCommands(); } catch (err) { console.error('[Kit:header] commands:', err); }
       } else if (act === 'reset') {
         e.preventDefault();
         this._resetClick(btn);
@@ -94,53 +65,31 @@ export class DashboardHeader {
       const master = this.cfg.master || {};
       try {
         this.store.updateConfig({ widgets: { [this.cfg.id]: { [key]: t.checked } } });
-        const onText = master.toastOn || 'Виджет показан на стриме.';
-        const offText = master.toastOff || 'Виджет скрыт со стрима.';
-        this.toast?.show(t.checked ? onText : offText, t.checked ? 'success' : 'info');
-        console.log(`[Kit:header] ${this.cfg.id}.${key} → ${t.checked}`);
-      } catch (err) {
-        console.error('[Kit:header] Мастер-тумблер не сохранился:', err);
-        this.toast?.error('Настройка не сохранилась.');
-      }
+        this.toast?.show(t.checked ? (master.toastOn || 'Виджет показан на стриме.') : (master.toastOff || 'Виджет скрыт со стрима.'), t.checked ? 'success' : 'info');
+      } catch (err) { console.error('[Kit:header] master:', err); this.toast?.error('Настройка не сохранилась.'); }
     };
     root.addEventListener('click', this._click);
     root.addEventListener('change', this._change);
-    console.log(`[Kit:header] смонтирован (${this.cfg.id})`);
   }
-
   _disarmReset() {
     this.resetArmed = false;
     if (this.resetTimer) { clearTimeout(this.resetTimer); this.resetTimer = null; }
     const btn = this.root?.querySelector('[data-dk-act="reset"]');
-    if (btn) {
-      btn.classList.remove('is-armed');
-      btn.innerHTML = ic('trash');
-      btn.title = 'Сбросить настройки виджета к значениям по умолчанию (свои карточки сохранятся)';
-    }
+    if (btn) { btn.classList.remove('is-armed'); btn.innerHTML = ic('trash'); btn.title = 'Сбросить настройки виджета (свои карточки сохранятся)'; }
   }
-
   _resetClick(btn) {
     if (!this.resetArmed) {
       this.resetArmed = true;
-      btn.classList.add('is-armed');
-      btn.innerHTML = ic('check');
-      btn.title = 'Подтвердите сброс настроек';
+      btn.classList.add('is-armed'); btn.innerHTML = ic('check'); btn.title = 'Подтвердите сброс';
       this.toast?.info('Сброс настроек — подтвердите повторным нажатием. Свои карточки не удаляются.');
       if (this.resetTimer) clearTimeout(this.resetTimer);
       this.resetTimer = setTimeout(() => this._disarmReset(), RESET_ARM_MS);
       return;
     }
     this._disarmReset();
-    try {
-      if (typeof this.onReset === 'function') this.onReset();
-      else this.store.resetWidgetToDefaults(this.cfg.id);
-      console.log(`[Kit:header] ${this.cfg.id} сброшен к настройкам по умолчанию`);
-    } catch (err) {
-      console.error('[Kit:header] Сброс не удался:', err);
-      this.toast?.error('Сброс не удался.');
-    }
+    try { if (this.onReset) this.onReset(); else this.store.resetWidgetToDefaults(this.cfg.id); }
+    catch (err) { console.error('[Kit:header] reset:', err); this.toast?.error('Сброс не удался.'); }
   }
-
   unmount() {
     if (this.resetTimer) { clearTimeout(this.resetTimer); this.resetTimer = null; }
     this.resetArmed = false;
@@ -148,11 +97,8 @@ export class DashboardHeader {
       if (this._click) this.root.removeEventListener('click', this._click);
       if (this._change) this.root.removeEventListener('change', this._change);
     }
-    this.root = null;
-    this._click = null;
-    this._change = null;
+    this.root = null; this._click = null; this._change = null;
   }
-
   sync(state) {
     if (!this.root) return;
     const el = this.root.querySelector('[data-dk-master]');

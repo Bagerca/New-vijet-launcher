@@ -1,4 +1,4 @@
-/* ФАЙЛ: widgets/shared/dashboardKit/index.js — v1 (точка входа kit + идемпотентная загрузка его стилей) */
+/* ФАЙЛ: widgets/shared/dashboardKit/index.js — v1 (точка входа kit + идемпотентная загрузка стилей) */
 export { headerHtml, DashboardHeader } from './header.js';
 export { CommandsDialog } from './commands.js';
 export { stageHtml, DashboardStage } from './stage.js';
@@ -22,16 +22,10 @@ function loadOneCss({ id, href }) {
     link.href = href;
     link.dataset.loaded = '0';
     link.onload = () => { link.dataset.loaded = '1'; resolve(true); };
-    link.onerror = () => {
-      console.error('[Kit:css] Файл стиля не загрузился:', href);
-      link.remove();
-      resolve(false);
-    };
+    link.onerror = () => { console.error('[Kit:css] не загрузился:', href); link.remove(); resolve(false); };
     document.head.appendChild(link);
   });
 }
-
-/** Никогда не реджектится; при сбое повторит попытку при следующем вызове. */
 export function preloadKit() {
   if (kitPromise) return kitPromise;
   const t0 = performance.now();
@@ -40,9 +34,7 @@ export function preloadKit() {
     return ok;
   });
   let timer = null;
-  const guard = new Promise((resolve) => {
-    timer = setTimeout(() => { console.warn('[Kit:css] таймаут загрузки стилей'); resolve(false); }, KIT_TIMEOUT);
-  });
+  const guard = new Promise((resolve) => { timer = setTimeout(() => { console.warn('[Kit:css] таймаут'); resolve(false); }, KIT_TIMEOUT); });
   kitPromise = Promise.race([load, guard]).then((ok) => {
     if (timer) { clearTimeout(timer); timer = null; }
     if (!ok) kitPromise = null;

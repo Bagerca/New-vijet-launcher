@@ -3,26 +3,20 @@ import { MediaLibrary } from '../media-db.js';
 import { setHashParams, getHashParams } from '../../../js/utils/hashParams.js';
 import { ic, esc, customOf, slugify, ID_RE, TITLE_MAX, META_MAX, CUSTOM_MAX, COVER_MAX_BYTES } from './constants.js';
 import { normalizeCover } from './library.js';
-
 const COVER_SIDE = 520;
-
 function api() { return window.obsAPI || null; }
-
 export class EditorController {
   constructor({ store, toast, widgetId }) {
     this.store = store; this.toast = toast; this.widgetId = widgetId;
-    this.root = null; this.dialog = null;
-    this.editId = null; this.idDirty = false;
-    this.pending = null;      // { source:'file'|'url', dataUrl?, url?, color? }
-    this.coverMode = 'none';  // none | file | url
+    this.root = null; this.dialog = null; this.editId = null; this.idDirty = false;
+    this.pending = null; this.coverMode = 'none'; this.type = 'game';
     this._onClick = null; this._onInput = null; this._onChange = null; this._onCancel = null;
     this._dropOver = null; this._dropLeave = null; this._drop = null;
   }
   mount(root) {
     this.root = root;
     const dlg = document.createElement('dialog');
-    dlg.id = 'md-ed-dialog';
-    dlg.className = 'modal-dialog md-ed-dialog';
+    dlg.id = 'md-ed-dialog'; dlg.className = 'modal-dialog md-ed-dialog';
     dlg.setAttribute('aria-label', 'Своя карточка медиа');
     dlg.innerHTML = `
 <div class="modal-content">
@@ -90,7 +84,6 @@ export class EditorController {
     drop.addEventListener('dragover', this._dropOver);
     drop.addEventListener('dragleave', this._dropLeave);
     drop.addEventListener('drop', this._drop);
-    console.log('[MediaEditor] смонтирован');
   }
   unmount() {
     if (this.dialog) {
@@ -105,10 +98,7 @@ export class EditorController {
     }
     this.dialog = null; this.root = null;
   }
-  setParam(params) {
-    if (params && params.modal === 'editor') this.open(params.card || null, params.draft || '');
-    else this._close();
-  }
+  setParam(params) { if (params && params.modal === 'editor') this.open(params.card || null, params.draft || ''); else this._close(); }
   openViaHash(cardId, draft) { setHashParams({ modal: 'editor', card: cardId || null, draft: draft || null, id: this.widgetId }); }
   closeViaHash() {
     if (getHashParams().modal === 'editor') setHashParams({ modal: null, card: null, draft: null, id: this.widgetId });
@@ -121,8 +111,7 @@ export class EditorController {
     this.pending = null; this.coverMode = 'none';
     const custom = customOf(this.store.getState());
     const entry = cardId ? custom.find(c => c.id === cardId) : null;
-    const type = entry ? entry.type : 'game';
-    this._setType(type);
+    this._setType(entry ? entry.type : 'game');
     this._val('md-ed-name', entry ? entry.title : (draft || ''));
     this._val('md-ed-id', entry ? entry.id : slugify(draft || ''));
     this._val('md-ed-m1', entry && entry.meta[0] || '');
@@ -137,8 +126,7 @@ export class EditorController {
       if (/^https?:/i.test(entry.cover)) { this.coverMode = 'url'; this.pending = { source: 'url', url: entry.cover }; this._val('md-ed-url', entry.cover); }
       else { this.coverMode = 'file'; this.pending = { source: 'file', dataUrl: null, url: entry.cover, existing: true }; }
     }
-    this._error('');
-    this._syncId(); this._syncPreview(); this._syncColor();
+    this._error(''); this._syncId(); this._syncPreview(); this._syncColor();
     if (!this.dialog.open) { try { this.dialog.showModal(); } catch (e) { console.error('[MediaEditor] showModal:', e); } }
     const name = this.dialog.querySelector('#md-ed-name'); if (name) name.focus();
   }
@@ -156,8 +144,7 @@ export class EditorController {
   _syncId() {
     const id = this._get('md-ed-id').trim().toLowerCase();
     const cmd = this.dialog.querySelector('#md-ed-cmd'); if (cmd) cmd.textContent = id ? `!media ${id}` : '!media …';
-    const note = this.dialog.querySelector('#md-ed-id-note');
-    if (!note) return;
+    const note = this.dialog.querySelector('#md-ed-id-note'); if (!note) return;
     if (!id) { note.textContent = 'Латиница, цифры, дефис. Уникальный среди встроенных и своих.'; note.classList.remove('is-error'); return; }
     const clash = Boolean(MediaLibrary[id]) || customOf(this.store.getState()).some(c => c.id === id && c.id !== this.editId);
     if (!ID_RE.test(id)) { note.textContent = 'ID: 2–25 символов, a-z 0-9 - _ , начинается с буквы/цифры.'; note.classList.add('is-error'); }
@@ -169,7 +156,8 @@ export class EditorController {
     const img = this.dialog.querySelector('#md-ed-preview-img');
     const fb = this.dialog.querySelector('#md-ed-preview-fb');
     const name = this._get('md-ed-name') || '??';
-    const initials = name.split(' ').filter(Boolean).length > 1 ? (name.split(' ')[0][0] + name.split(' ')[1][0]).toUpperCase() : name.substring(0, 2).toUpperCase();
+    const words = name.split(' ').filter(Boolean);
+    const initials = words.length > 1 ? (words[0][0] + words[1][0]).toUpperCase() : name.substring(0, 2).toUpperCase();
     if (fb) fb.textContent = initials;
     let url = null;
     if (this.pending) url = this.pending.source === 'url' ? this.pending.url : (this.pending.dataUrl || this.pending.url);
@@ -202,10 +190,7 @@ export class EditorController {
     else if (t.id === 'md-ed-id') { this.idDirty = true; this._syncId(); }
     else if (t.id === 'md-ed-color') this._syncColor();
   }
-  _change(e) {
-    const t = e.target;
-    if (t.id === 'md-ed-file') { const f = t.files && t.files[0]; t.value = ''; if (f) this._readFile(f); }
-  }
+  _change(e) { const t = e.target; if (t.id === 'md-ed-file') { const f = t.files && t.files[0]; t.value = ''; if (f) this._readFile(f); } }
   _readFile(file) {
     if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { this._error('Поддерживаются JPEG, PNG, WebP.'); return; }
     const reader = new FileReader();
@@ -221,8 +206,7 @@ export class EditorController {
           if (dataUrl.length > COVER_MAX_BYTES * 1.37) dataUrl = cv.toDataURL('image/jpeg', 0.6);
           const color = this._avgColor(g, w, h);
           this.pending = { source: 'file', dataUrl, color };
-          this.coverMode = 'file';
-          this._val('md-ed-url', '');
+          this.coverMode = 'file'; this._val('md-ed-url', '');
           this._error(''); this._syncPreview();
         } catch (err) { this._error('Не удалось обработать изображение: ' + err.message); }
       };
@@ -260,7 +244,6 @@ export class EditorController {
       try {
         const res = await a.saveMediaCover({ dataUrl: this.pending.dataUrl, name: this._get('md-ed-id') || 'cover' });
         if (res && res.status === 'ok' && res.path) return res.path;
-        console.warn('[MediaEditor] IPC обложки вернул:', res);
       } catch (e) { console.warn('[MediaEditor] IPC обложки упал, fallback dataURL:', e); }
     }
     return this.pending.dataUrl || 'generated';
@@ -277,22 +260,19 @@ export class EditorController {
     const entry = {
       id, title: title.slice(0, TITLE_MAX), type: this.type,
       meta: [this._get('md-ed-m1'), this._get('md-ed-m2'), this._get('md-ed-m3')].map(s => s.trim()).filter(Boolean).slice(0, 3),
-      cover, themeColor: this._get('md-ed-color') || '#ff4d85',
-      custom: true, createdAt: Date.now()
+      cover, themeColor: this._get('md-ed-color') || '#ff4d85', custom: true, createdAt: Date.now()
     };
     const old = this.editId ? custom.find(c => c.id === this.editId) : null;
     const next = this.editId ? custom.map(c => c.id === this.editId ? entry : c) : [...custom, entry];
     const patch = { custom: next };
     const showNow = this.dialog.querySelector('#md-ed-shownow');
     if (showNow && showNow.checked) { patch.libId = id; patch.ytLink = ''; patch.isActive = true; }
-    try {
-      this.store.updateConfig({ widgets: { media: patch } });
-    } catch (e) { this._error('Не сохранилось: ' + e.message); return; }
+    try { this.store.updateConfig({ widgets: { media: patch } }); }
+    catch (e) { this._error('Не сохранилось: ' + e.message); return; }
     if (old && old.cover && old.cover !== cover && String(old.cover).startsWith('/data/covers/custom/')) {
       const a = api(); if (a && typeof a.deleteMediaCover === 'function') { try { a.deleteMediaCover(old.cover); } catch (e) {} }
     }
     this.toast.success(this.editId ? `Карточка «${entry.title}» обновлена.` : `Карточка «${entry.title}» создана.`);
-    console.log('[MediaEditor] сохранено:', entry.id);
     this.closeViaHash();
   }
 }
