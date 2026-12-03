@@ -1,5 +1,5 @@
-/* ФАЙЛ: widgets/tts/style.css — v2 (акцент из конфига: --tts-accent / --tts-accent-rgb; визуал пака сохранён) */
-@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@700;900&display=swap');
+/* ФАЙЛ: widgets/tts/style.css — v3 (локальные шрифты; акцент из конфига и эквалайзер сохранены) */
+@import url('../shared/fonts.css');
 
 :root {
   --tts-accent: #FF4477;
@@ -8,7 +8,7 @@
 
 body {
   margin: 0; padding: 0; width: 100vw; height: 100vh;
-  overflow: hidden; background: transparent; font-family: 'Montserrat', sans-serif;
+  overflow: hidden; background: transparent; font-family: var(--font-display, sans-serif);
 }
 
 #tts-container {

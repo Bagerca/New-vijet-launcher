@@ -1,3 +1,4 @@
+<!-- ФАЙЛ: index.html -->
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -6,15 +7,19 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https: http: ws: wss:;">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Stream Pack Launcher</title>
-<!-- Подключение нужных проекту шрифтов -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&family=JetBrains+Mono:wght@400;700&family=Montserrat:wght@500;700;800;900&display=swap" rel="stylesheet">
+
+<!-- Локальные шрифты: единый источник @font-face и стеков для лаунчера и виджетов.
+     Подключается ДО variables.css, чтобы её алиасы --font-family видели --font-ui.
+     Удалённых запросов к fonts.googleapis.com в проекте больше нет. -->
+<link rel="stylesheet" href="widgets/shared/fonts.css">
+
 <!-- Токены тем и глобальные стили SPA -->
 <link rel="stylesheet" href="css/variables.css">
 <link rel="stylesheet" href="css/style.css">
+
 <!-- Переиспользуемые компоненты каркаса -->
 <link rel="stylesheet" href="css/components/sidebar.css">
+
 <!-- Стили экранов и переиспользуемых компонентов (без инжекта <style> из JS) -->
 <link rel="stylesheet" href="css/views/home.css">
 <link rel="stylesheet" href="css/views/widgets-v2.css">
@@ -26,6 +31,7 @@
 <div id="app">
 <!-- Сюда JS-роутер будет динамически подгружать интерфейс -->
 </div>
+
 <!-- Точка входа в логику -->
 <script type="module" src="js/app.js"></script>
 </body>

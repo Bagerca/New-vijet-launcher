@@ -1,7 +1,14 @@
+# ФАЙЛ: .gitignore
 node_modules/
 .electron-data/
 dist/
 packs/
+
+# === СЛУЖЕБНЫЕ ФАЙЛЫ КОНФИГА ===
+# Бэкап предыдущего хорошего конфига, tmp атомарной записи и карантин битых файлов.
+config.backup.json
+config.json.tmp
+config.corrupt-*.json
 
 # === ПРИВАТНЫЕ ДАННЫЕ СТРИМЕРА ===
 # Локальный "ключ": ссылки DonationAlerts / Twitch AlertBox / MemeAlerts с токенами.

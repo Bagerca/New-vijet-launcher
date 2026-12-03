@@ -1,5 +1,11 @@
-/* ФАЙЛ: js/views/widgetsV2View.js — v20 (статический реестр вместо dynamic import для file:// совместимости) */
+/* ФАЙЛ: js/views/widgetsV2View.js — v21 (Фаза C: MASTER_KEYS из контракта вместо хардкода)
+ *
+ * Список мастер-тумблеров был продублирован здесь строкой, хотя объявлен
+ * в data/configContract.js. Две правды расходились бы при добавлении виджета
+ * с новым ключом видимости. Теперь источник один.
+ */
 import { V2_DASHBOARDS } from '../../data/v2Registry.js';
+import { MASTER_KEYS } from '../../data/configContract.js';
 import { getDashboardModule, getRegisteredIds } from '../dashboardRegistry.js';
 
 const GROUPS = [
@@ -9,34 +15,32 @@ const GROUPS = [
   { id: 'scene', label: 'Экраны сцен' }
 ];
 
+/** Порядок важен: первый найденный ключ управляет видимостью виджета. */
+const MASTER_KEY_LIST = Array.isArray(MASTER_KEYS) && MASTER_KEYS.length
+  ? MASTER_KEYS
+  : ['enabled', 'isActive', 'isVisible', 'playlistEnabled'];
+
 function esc(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 /**
  * Классификация ошибок загрузки дашборда.
- * v20: добавлено определение проблемы file:// протокола и отсутствия в реестре.
  */
 function classifyImportError(e, id) {
   const msg = String((e && e.message) || e || '');
-
-  // НОВАЯ ПРОВЕРКА: дашборд не зарегистрирован в реестре
   if (/не зарегистрирован|не найден в реестре/i.test(msg)) {
     return {
       title: 'Дашборд не зарегистрирован',
       hint: `Виджет «${esc(id)}» отсутствует в js/dashboardRegistry.js. Добавьте import и запись в карту dashboardRegistry, затем обновите страницу.`
     };
   }
-
-  // НОВАЯ ПРОВЕРКА: file:// протокол (на случай если кто-то вернёт dynamic import)
   if (window.location.protocol === 'file:' && /Failed to fetch|Importing a module script failed|error loading dynamically imported module|Failed to load module script|CORS/i.test(msg)) {
     return {
       title: 'Блокировка протокола file://',
       hint: 'Динамический import() заблокирован браузером на протоколе file://. Используйте статический реестр (js/dashboardRegistry.js) или запустите через локальный сервер (npx serve).'
     };
   }
-
-  // Классические ошибки модулей
   if (/Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Failed to load module script/i.test(msg)) {
     return {
       title: 'Модуль дашборда не найден',
@@ -69,6 +73,7 @@ export const WidgetsV2View = {
   _retryHandler: null,
   _lastParams: null,
   _lastState: null,
+
   render: (state, params) => {
     const all = state.widgetsManifest;
     const entries = V2_DASHBOARDS
@@ -76,9 +81,11 @@ export const WidgetsV2View = {
       .filter(d => Boolean(d.widget));
     const config = state.config.widgets;
     const activeId = params?.id || entries[0]?.id;
+
     if (!entries.find(d => d.id === activeId)) {
       return `<div class="card" style="padding:40px; color: var(--text-primary);">Виджет не найден</div>`;
     }
+
     const href = (entry) => {
       const sp = new URLSearchParams();
       sp.set('id', entry.id);
@@ -88,24 +95,25 @@ export const WidgetsV2View = {
       });
       return `#/widgets-v2?${sp.toString()}`;
     };
+
     const navItem = (entry) => {
       const widget = entry.widget;
       const isActive = widget.id === activeId;
-      const masterKeys = ['enabled', 'isActive', 'isVisible', 'playlistEnabled'];
-      const master = widget.controls.find(c => masterKeys.includes(c.key));
+      const master = widget.controls.find(c => MASTER_KEY_LIST.includes(c.key));
       let on = true;
       if (master) {
         const v = config[widget.id]?.[master.key] ?? master.default;
         on = v === true || String(v) === 'true';
       }
       return `
-        <a href="${href(entry)}" class="v2-nav-item ${isActive ? 'active' : ''}">
-          <div class="d-flex align-center gap-sm">
-            <span class="v2-dot ${on ? 'v2-dot-on' : ''}"></span>
-            <span>${esc(widget.title)}</span>
-          </div>
-        </a>`;
+<a href="${href(entry)}" class="v2-nav-item ${isActive ? 'active' : ''}">
+<div class="d-flex align-center gap-sm">
+<span class="v2-dot ${on ? 'v2-dot-on' : ''}"></span>
+<span>${esc(widget.title)}</span>
+</div>
+</a>`;
     };
+
     const used = new Set();
     let nav = '';
     GROUPS.forEach(group => {
@@ -113,31 +121,34 @@ export const WidgetsV2View = {
       if (!list.length) return;
       list.forEach(e => used.add(e.id));
       nav += `
-        <div class="v2-nav-group">
-          <div class="v2-nav-group-title">${esc(group.label)} <em>${list.length}</em></div>
-          <div class="v2-nav-group-items">${list.map(navItem).join('')}</div>
-        </div>`;
+<div class="v2-nav-group">
+<div class="v2-nav-group-title">${esc(group.label)} <em>${list.length}</em></div>
+<div class="v2-nav-group-items">${list.map(navItem).join('')}</div>
+</div>`;
     });
+
     const rest = entries.filter(e => !used.has(e.id));
     if (rest.length) {
       nav += `
-        <div class="v2-nav-group">
-          <div class="v2-nav-group-title">Прочее <em>${rest.length}</em></div>
-          <div class="v2-nav-group-items">${rest.map(navItem).join('')}</div>
-        </div>`;
+<div class="v2-nav-group">
+<div class="v2-nav-group-title">Прочее <em>${rest.length}</em></div>
+<div class="v2-nav-group-items">${rest.map(navItem).join('')}</div>
+</div>`;
     }
+
     return `
-      <div class="v2-layout">
-        <aside class="v2-sidebar card">
-          <div class="v2-side-head"><span class="v2-side-title">ВИДЖЕТЫ</span><span class="v2-beta">BETA</span></div>
-          <nav class="v2-nav-list">${nav}</nav>
-          <div class="v2-legend"><b>Зелёная точка</b> — виджет сейчас включён и виден на стриме. Экраны сцен — фон трансляции, они всегда на экране.</div>
-        </aside>
-        <section class="v2-main-area" id="v2-dynamic-content">
-          <div class="v2-skeleton"><div class="v2-sk" style="height:44%;"></div><div class="v2-sk" style="flex:1;"></div></div>
-        </section>
-      </div>`;
+<div class="v2-layout">
+<aside class="v2-sidebar card">
+<div class="v2-side-head"><span class="v2-side-title">ВИДЖЕТЫ</span><span class="v2-beta">BETA</span></div>
+<nav class="v2-nav-list">${nav}</nav>
+<div class="v2-legend"><b>Зелёная точка</b> — виджет сейчас включён и виден на стриме. Экраны сцен — фон трансляции, они всегда на экране.</div>
+</aside>
+<section class="v2-main-area" id="v2-dynamic-content">
+<div class="v2-skeleton"><div class="v2-sk" style="height:44%;"></div><div class="v2-sk" style="flex:1;"></div></div>
+</section>
+</div>`;
   },
+
   onParamsChange: (params, state) => {
     const id = params?.id || 'player';
     if (WidgetsV2View._widgetId && id !== WidgetsV2View._widgetId) return false;
@@ -148,19 +159,20 @@ export const WidgetsV2View = {
     }
     return false;
   },
+
   _showError: (area, id, error) => {
     const info = classifyImportError(error, id);
     const message = String((error && error.stack) || (error && error.message) || error || 'Неизвестная ошибка');
     area.innerHTML = `
-      <div class="card v2-err">
-        <div class="v2-err-title">${esc(info.title)}</div>
-        <div class="v2-err-path">widgets/${esc(id)}/dashboard/Dashboard.js</div>
-        <div class="v2-err-hint">${esc(info.hint)}</div>
-        <pre class="v2-err-msg">${esc(message)}</pre>
-        <div class="d-flex gap-sm">
-          <button class="btn btn-primary" id="v2-retry-btn">Повторить загрузку</button>
-        </div>
-      </div>`;
+<div class="card v2-err">
+<div class="v2-err-title">${esc(info.title)}</div>
+<div class="v2-err-path">widgets/${esc(id)}/dashboard/Dashboard.js</div>
+<div class="v2-err-hint">${esc(info.hint)}</div>
+<pre class="v2-err-msg">${esc(message)}</pre>
+<div class="d-flex gap-sm">
+<button class="btn btn-primary" id="v2-retry-btn">Повторить загрузку</button>
+</div>
+</div>`;
     const btn = document.getElementById('v2-retry-btn');
     if (WidgetsV2View._retryHandler && btn) btn.removeEventListener('click', WidgetsV2View._retryHandler);
     WidgetsV2View._retryHandler = () => {
@@ -171,6 +183,7 @@ export const WidgetsV2View = {
     };
     if (btn) btn.addEventListener('click', WidgetsV2View._retryHandler);
   },
+
   mount: async (params, state) => {
     const token = ++WidgetsV2View._token;
     const id = params?.id || 'player';
@@ -179,15 +192,12 @@ export const WidgetsV2View = {
     const area = document.getElementById('v2-dynamic-content');
     if (!area) return;
 
-    // Проверяем регистрацию в v2Registry
     if (!V2_DASHBOARDS.some(d => d.id === id)) {
       WidgetsV2View._showError(area, id, new Error(`Дашборд "${id}" не подключён к реестру data/v2Registry.js.`));
       return;
     }
 
-    // === СТАТИЧЕСКИЙ РЕЕСТР вместо dynamic import ===
-    // getDashboardModule() возвращает модуль синхронно из предзагруженного реестра.
-    // Это гарантирует работу через file:// (Electron) без CORS-ошибок.
+    // === СТАТИЧЕСКИЙ РЕЕСТР вместо dynamic import (file:// safe) ===
     let mod;
     try {
       mod = getDashboardModule(id);
@@ -208,7 +218,6 @@ export const WidgetsV2View = {
     }
 
     if (token !== WidgetsV2View._token) return;
-
     const dash = resolveDashboard(mod);
     if (!dash) {
       const keys = Object.keys(mod || {}).join(', ') || 'модуль без экспортов';
@@ -221,7 +230,6 @@ export const WidgetsV2View = {
       return;
     }
 
-    // preload (загрузка CSS дашборда) — оставляем async для совместимости
     if (typeof dash.preload === 'function') {
       try {
         const ok = await dash.preload();
@@ -232,7 +240,6 @@ export const WidgetsV2View = {
     }
 
     if (token !== WidgetsV2View._token) return;
-
     try {
       WidgetsV2View._module = dash;
       WidgetsV2View._widgetId = id;
@@ -249,6 +256,7 @@ export const WidgetsV2View = {
       WidgetsV2View._showError(area, id, e);
     }
   },
+
   unmount: () => {
     WidgetsV2View._token++;
     const btn = document.getElementById('v2-retry-btn');

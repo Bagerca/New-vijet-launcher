@@ -1,5 +1,10 @@
-/* ФАЙЛ: widgets/shoutout/script.js — v4 (debug-автотест в OBS + трассировка полученных действий; офлайн-фолбэк сохранён) */
+/* ФАЙЛ: widgets/shoutout/script.js — v5
+ * Профиль канала берётся из общего хаба Twitch (TwitchHub).
+ * Офлайн-фолбэк карточки, очередь, звук и телеметрия сохранены.
+ * Вычищен мусор копипасты (CJK-вставка) в комментарии автотеста.
+ */
 import { WidgetCore } from '../shared/WidgetCore.js';
+import { TwitchHub } from '../shared/twitchHub.js';
 
 const PARAMS = new URLSearchParams(window.location.search);
 const IS_PREVIEW = PARAMS.get('preview') === '1';
@@ -8,9 +13,8 @@ const SOURCE = IS_PREVIEW ? 'preview' : 'obs';
 const HEARTBEAT_MS = 4000;
 const OUT_MS = 800;
 const QUEUE_MAX = 12;
-const FETCH_TIMEOUT = 5000;
-const FETCH_ATTEMPTS = 2;
 const SOUND_PATH = '../../data/sounds/shoutout.mp3';
+
 const DEFAULTS = { duration: 8, soundEnabled: true, volume: 50 };
 const LIMITS = { duration: [2, 30], volume: [0, 100] };
 
@@ -70,31 +74,11 @@ function localAvatar(name, color) {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 }
 
-async function fetchJson(url, timeoutMs) {
-  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, timeoutMs) : null;
-  try {
-    const res = await fetch(url, ctrl ? { signal: ctrl.signal } : {});
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    return await res.json();
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
+/** Профиль из общего хаба. Хаб сам ретраит и откатывается на прямой провайдер. */
 async function loadUser(login) {
-  const url = `https://api.ivr.fi/v2/twitch/user?login=${encodeURIComponent(login)}`;
-  for (let attempt = 1; attempt <= FETCH_ATTEMPTS; attempt++) {
-    try {
-      const data = await fetchJson(url, FETCH_TIMEOUT);
-      if (Array.isArray(data) && data[0]) return data[0];
-      return null;
-    } catch (err) {
-      console.warn(`[Shoutout:${SOURCE}] API попытка ${attempt}/${FETCH_ATTEMPTS} не удалась:`, err && err.message);
-      if (attempt < FETCH_ATTEMPTS) await new Promise(r => setTimeout(r, 400));
-    }
-  }
-  return null;
+  const user = await TwitchHub.getUser(login);
+  if (!user) console.warn(`[Shoutout:${SOURCE}] Профиль ${login} недоступен — карточка выйдет с фолбэком`);
+  return user;
 }
 
 const Dbg = {
@@ -154,6 +138,7 @@ const AppShoutout = {
       this.seen.add(emitId);
       if (this.seen.size > 300) this.seen.clear();
     }
+
     const user = cleanLogin(username);
     if (!user) {
       this.dropped++; this.lastAdd = false;
@@ -161,17 +146,20 @@ const AppShoutout = {
       this.report(); this.debug();
       return false;
     }
+
     if ((this.current && this.current.user === user) || this.queue.some(q => q.user === user)) {
       this.dropped++; this.lastAdd = false;
       this.report(); this.debug();
       return false;
     }
+
     if (this.queue.length >= QUEUE_MAX) {
       this.dropped++; this.lastAdd = false;
       console.warn('[Shoutout] Очередь переполнена — событие отброшено:', user);
       this.report(); this.debug();
       return false;
     }
+
     this.queue.push({
       id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       user,
@@ -179,6 +167,7 @@ const AppShoutout = {
     });
     this.lastAdd = true;
     console.log(`[Shoutout:${SOURCE}] Принят ${user} (${origin}), очередь ${this.queue.length}`);
+
     if (!this.isPlaying) this.playNext();
     this.report(); this.debug();
     return true;
@@ -191,25 +180,27 @@ const AppShoutout = {
       this.report(); this.debug();
       return;
     }
+
     this.isPlaying = true;
     const item = this.queue.shift();
     const token = ++this._playToken;
     this.report();
+
     const data = await loadUser(item.user);
     if (token !== this._playToken) return;
+
     if (data) {
       this.lastError = null;
       this.render(data, item);
     } else {
-      this.lastError = `API недоступен для ${item.user} — карточка без данных`;
-      console.warn(`[Shoutout:${SOURCE}] ${this.lastError}`);
+      this.lastError = `профиль ${item.user} недоступен — карточка без данных`;
       this.render({
         login: item.user,
         displayName: item.user,
         chatColor: colorFromLogin(item.user),
         logo: null,
         followers: null,
-        lastBroadcast: null
+        game: null
       }, item);
     }
   },
@@ -217,6 +208,7 @@ const AppShoutout = {
   render(userData, item) {
     if (!this.container) return;
     this._clearTimers();
+
     const displayName = String(userData.displayName || userData.login || item.user);
     const color = normalizeHex(userData.chatColor, colorFromLogin(item.user));
     const fallbackAvatar = localAvatar(displayName, color);
@@ -224,8 +216,13 @@ const AppShoutout = {
     const hasFollowers = userData.followers !== null && userData.followers !== undefined;
     const followers = hasFollowers ? Math.max(0, Number(userData.followers) || 0) : null;
     const followersText = followers === null ? '—' : followers.toLocaleString('ru-RU');
-    const category = String((userData.lastBroadcast && userData.lastBroadcast.game && userData.lastBroadcast.game.displayName) || 'Just Chatting');
-    this.current = { id: item.id, user: item.user, displayName, followers: followers || 0, category, color, avatar, origin: item.origin };
+    const category = String(userData.game || 'Just Chatting');
+
+    this.current = {
+      id: item.id, user: item.user, displayName,
+      followers: followers || 0, category, color, avatar, origin: item.origin
+    };
+
     this.container.style.setProperty('--user-color', color);
     this.container.style.setProperty('--user-glow', `${color}44`);
     this.container.innerHTML = `
@@ -254,18 +251,24 @@ twitch.tv/<span>${esc(item.user)}</span>
 </div>
 </div>
 </div>`;
+
     const img = this.container.querySelector('.so-avatar');
     if (img) img.onerror = () => { img.onerror = null; img.src = fallbackAvatar; };
+
     this.container.classList.remove('hidden', 'shoutout-out', 'shoutout-in');
     void this.container.offsetWidth;
     this.container.classList.add('shoutout-in');
+
     this.playSound(item.origin);
     this.shown++;
+
     WidgetCore.sendAction('SHOUTOUT_EVENT', {
       source: SOURCE, id: item.id, user: item.user, displayName,
       followers: followers || 0, category, color, origin: item.origin, ts: Date.now()
     });
+
     this.report(); this.debug();
+
     this._outTimer = setTimeout(() => {
       this._outTimer = null;
       if (!this.container) return;
@@ -363,6 +366,7 @@ twitch.tv/<span>${esc(item.user)}</span>
     if (action === 'SHOUTOUT_REQUEST_STATE') { this.report(true); return; }
     if (action === 'SHOUTOUT_SKIP') { this.skip(); return; }
     if (action === 'SHOUTOUT_CLEAR') { this.clearQueue(); return; }
+
     if (action === 'TEST_SHOUTOUT' || action === 'SHOUTOUT_EMIT') {
       const target = String(payload.target || 'all').toLowerCase();
       this.lastAction = action;
@@ -397,6 +401,7 @@ twitch.tv/<span>${esc(item.user)}</span>
 };
 
 Dbg.init();
+
 window.addEventListener('error', (e) => {
   console.error('[Shoutout] Необработанная ошибка:', e.message);
   Dbg.set('ОШИБКА: ' + e.message);
@@ -416,9 +421,13 @@ if (!AppShoutout.container) {
     onWidgetAction: (action, payload) => AppShoutout.handleAction(action, payload),
     onTwitchCommand: (cmd, args) => AppShoutout.handleChat(cmd, args)
   });
+
   setInterval(() => AppShoutout.report(true), HEARTBEAT_MS);
   setTimeout(() => AppShoutout.report(true), 600);
-  // Как у алертов: ?debug=1 сразу показывает тестовую карточку —证明 рендер в OBS работает независимо от шины.
+
+  // Как у алертов: ?debug=1 сразу показывает тестовую карточку —
+  // это подтверждает, что рендер в OBS работает независимо от шины.
   if (DEBUG) setTimeout(() => AppShoutout.add('DebugUser', 'test'), 900);
-  console.log(`[Shoutout] v4 запущен (${SOURCE}): офлайн-фолбэк + трассировка действий`);
+
+  console.log(`[Shoutout] v5 запущен (${SOURCE}): общий хаб Twitch + офлайн-фолбэк`);
 }

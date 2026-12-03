@@ -1,3 +1,4 @@
+/* ФАЙЛ: css/variables.css */
 :root {
 /* Dark Theme Engine 3.0 (Neon Cyberpunk Style) */
 --bg-app: #06070a;
@@ -12,6 +13,7 @@
 --text-primary: #ffffff;
 --text-secondary: #a1a1aa;
 --text-muted: #6b7280;
+
 /* Neon Accents (Green & Pink) */
 --accent-primary: #00ff66;
 --accent-primary-dim: rgba(0, 255, 102, 0.15);
@@ -20,6 +22,7 @@
 --accent-secondary: #ff007f;
 --accent-secondary-dim: rgba(255, 0, 127, 0.15);
 --accent-secondary-glow: rgba(255, 0, 127, 0.3);
+
 /* Status Colors */
 --color-success: #00ff66;
 --color-success-dim: rgba(0, 255, 102, 0.15);
@@ -29,13 +32,24 @@
 --color-danger-dim: rgba(255, 0, 80, 0.15);
 --color-info: #00e5ff;
 --color-info-dim: rgba(0, 229, 255, 0.15);
+
 /* Brand: кибер-лиса (логотип). Значения — фирменные константы бренда,
 используются только в icons.foxLogo() и её анимации. */
 --brand-pink: #ff2d95;
 --brand-pink-dim: rgba(255, 45, 149, 0.15);
 --brand-green: #39ff14;
---font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
---font-mono: "JetBrains Mono", Consolas, monospace;
+
+/* ШРИФТЫ.
+   @font-face и стеки принадлежат widgets/shared/fonts.css (подключён первым
+   в index.html и в widgets/panel/index.html). Здесь — только алиасы лаунчера.
+   --font-family берёт общий стек --font-ui; фолбэк-список оставлен на случай,
+   если fonts.css недоступен (например, старый пак сцен перекрывает файл).
+   --font-mono объявлен литералом сознательно: ссылка на одноимённый токен
+   из fonts.css была бы циклической (--font-mono: var(--font-mono)) и сделала
+   бы свойство невалидным. Значение совпадает со стеком генератора шрифтов. */
+--font-family: var(--font-ui, 'Inter', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif);
+--font-mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace;
+
 --radius-sm: 8px;
 --radius-md: 16px;
 --radius-lg: 24px;
@@ -44,6 +58,7 @@
 --space-sm: 16px;
 --space-md: 24px;
 --space-lg: 32px;
+
 /* Каркас: ширина сайдбара и воздух рабочей области.
 Меняются в одном месте — весь layout пересчитывается сам. */
 --sidebar-width: 252px;

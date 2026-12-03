@@ -1,7 +1,7 @@
-/* ФАЙЛ: widgets/endscreen/style.css — v3
+/* ФАЙЛ: widgets/endscreen/style.css — v4 (локальные шрифты)
    Фон сцены «Конец»: та же розово-зелёная аврора, что на «Начале» и «Общении».
    Акценты, размер заголовка, колодец чата и входная анимация сохранены. */
-@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700;800;900&display=swap');
+@import url('../shared/fonts.css');
 
 :root {
   --accent-pink: #ff007f;
@@ -19,7 +19,7 @@
 body {
   margin: 0; padding: 0; width: 1920px; height: 1080px; overflow: hidden;
   color: var(--text-dark);
-  font-family: 'Montserrat', sans-serif;
+  font-family: var(--font-display, sans-serif);
 }
 
 /* ================= ЦВЕТНОЕ ПОЛЕ ================= */
@@ -41,7 +41,6 @@ body {
     radial-gradient(38% 42% at 28% 66%,  var(--accent-pink) 0%, transparent 76%),
     linear-gradient(122deg, var(--bg-seam-a) 0%, var(--bg-seam-b) 34%, var(--bg-seam-c) 62%, var(--bg-seam-d) 100%);
 }
-
 .solid-bg::after {
   content: '';
   position: absolute; inset: 0;
@@ -54,7 +53,6 @@ body {
   position: absolute; top: 0; left: 0; width: 100%; height: 100%;
   z-index: 1; overflow: hidden;
 }
-
 .orb {
   position: absolute;
   border-radius: 50%;
@@ -63,13 +61,11 @@ body {
   will-change: transform;
   animation: floatOrb 24s ease-in-out infinite alternate;
 }
-
 .orb-pink {
   width: 1100px; height: 1100px;
   background-color: var(--accent-pink);
   bottom: -22%; left: -12%;
 }
-
 .orb-green {
   width: 950px; height: 950px;
   background-color: var(--accent-green);
@@ -77,12 +73,10 @@ body {
   animation-duration: 28s;
   animation-delay: -9s;
 }
-
 @keyframes floatOrb {
   0%   { transform: translate(0, 0) scale(1); }
   100% { transform: translate(140px, -110px) scale(1.09); }
 }
-
 .ambient-orbs::after {
   content: '';
   position: absolute; inset: 0;
@@ -123,12 +117,10 @@ body {
   font-size: 14px; font-weight: 700; color: var(--text-muted);
   text-transform: uppercase; letter-spacing: 4px; margin-bottom: 40px;
 }
-
 .ending-title {
   font-size: var(--scene-title-size, 85px); font-weight: 900; color: var(--text-dark);
   line-height: 1.1; margin: 0; text-transform: uppercase;
 }
-
 .footer-text { margin-top: 40px; font-size: 22px; font-weight: 600; color: var(--text-muted); }
 
 .pulse-dot {

@@ -1,12 +1,16 @@
 {
   "name": "stream-launcher",
   "productName": "Stream Pack Launcher",
-  "version": "2.0.2",
+  "version": "2.1.2",
   "description": "OBS Auto-Setup Launcher",
   "main": "main.js",
   "scripts": {
     "start": "chcp 65001>nul & electron .",
-    "build": "electron-builder --win"
+    "build": "electron-builder --win",
+    "test": "node --test tests/",
+    "doctor": "node --experimental-vm-modules tools/doctor.js",
+    "doctor:obs": "node --experimental-vm-modules tools/doctor.js --obs",
+    "fonts": "node tools/fetch-fonts.js"
   },
   "dependencies": {
     "localtunnel": "^2.0.2",

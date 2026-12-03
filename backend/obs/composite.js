@@ -1,37 +1,36 @@
-/* ФАЙЛ: backend/obs/composite.js — v1
-   Режимы сцен: «Раздельно» (18 источников) ↔ «Слои» (композитные страницы).
-
-   ГЛАВНЫЙ ПРИНЦИП: раскладка берётся ИЗ ЖИВОГО OBS, а не из пресета layout.js.
-   Что стример оставил на сцене — то и запекается в слой, один в один.
-
-   Как режутся слои:
-     идём по элементам сцены снизу вверх (по возрастанию sceneItemIndex);
-     подряд идущие ВИДЖЕТЫ лаунчера склеиваются в один слой;
-     всё остальное (камера, захват игры, внешние источники, сцены звука) — разделитель.
-   Благодаря этому Blur остаётся внутри своего слоя на своём месте по z-порядку
-   и продолжает накрывать камеру/захват, которые лежат ниже слоя в OBS.
-
-   Неразрушающее переключение:
-     originals НЕ удаляются — только гасятся (SetSceneItemEnabled: false)
-     и получают shutdown: true, чтобы страницы реально выгрузились и освободили RAM.
-     При разборке возвращается исходное состояние видимости и shutdown.
-*/
+/* ФАЙЛ: backend/obs/composite.js — v2
+ * РЕЖИМЫ СЦЕН: «Раздельно» ↔ «Слои». Источник правды — data/pack-manifest.json.
+ *
+ * Что изменилось против v1:
+ *  • Префикс слоёв, список сцен и CSS берутся из манифеста, а не из локальных констант.
+ *  • Распознавание «нашего» URL делегировано layout.parseWidgetUrl(): принимаются
+ *    и /<id>/index.html, и /widgets/<id>/index.html, любой хост, порт должен совпасть.
+ *  • Нет манифеста — нет операции: сборка отказывается работать, ничего не удаляется.
+ *  • При разборе обратно чинится shutdown у источников, которых нет в снимке.
+ *    Потерянный файл раскладки больше не оставляет виджеты выгружаемыми навсегда.
+ *
+ * Главный принцип сохранён: раскладка берётся ИЗ ЖИВОГО OBS. Что стример оставил
+ * на сцене — то и запекается в слой, один в один. Оригиналы НЕ удаляются.
+ */
 
 const fs = require('fs');
 const path = require('path');
 const { obs, connectObs, safeDisconnect } = require('./connection');
-const { listItems, enforceSingleItem } = require('./sceneItems');
-const { PACK_SCENES, BROWSER_CSS } = require('./layout');
+const { listItems, ensureItem, applyTransform } = require('./sceneItems');
+const layout = require('./layout');
 
 const ROOT = path.join(__dirname, '..', '..');
 const DATA_DIR = path.join(ROOT, 'data');
 const STATE_PATH = path.join(DATA_DIR, 'composite-layout.json');
 const TMP_PATH = STATE_PATH + '.tmp';
 
-const LAYER_PREFIX = '🧩 [Слой] ';
+const LAYER_PREFIX = layout.LAYER_PREFIX;
 const COMPOSITE_ID = 'composite';
 const DEFAULT_PORT = 42069;
 const STATE_VERSION = 1;
+
+const PACK_SCENES = layout.PACK_SCENES;
+const BROWSER_CSS = layout.BROWSER_CSS;
 
 /* ---------------------------------------------------------------- утилиты */
 
@@ -78,20 +77,18 @@ function layerName(sceneName, index, total) {
 }
 
 /**
- * Опознаёт «наш» браузер-источник по URL.
- * Слои (composite) намеренно исключены — их нельзя запекать повторно.
+ * Опознаёт «наш» браузер-источник. Слои исключены — их нельзя запекать повторно.
+ * id приходит из манифеста, rel сохраняется для iframe (без служебных nocache/cb).
  */
 function parseWidgetUrl(urlStr, port) {
+  const id = layout.parseWidgetUrl(urlStr, port);
+  if (!id || id === COMPOSITE_ID) return null;
   try {
     const u = new URL(String(urlStr || ''));
-    if (String(u.port || '') !== String(port)) return null;
-    const m = u.pathname.match(/^\/([a-z0-9_-]+)\/index\.html$/i);
-    if (!m) return null;
-    const id = m[1].toLowerCase();
-    if (id === COMPOSITE_ID) return null;
     const sp = new URLSearchParams(u.search);
     sp.delete('nocache');
     sp.delete('cb');
+    sp.delete('v');
     const q = sp.toString();
     return { id, rel: u.pathname + (q ? `?${q}` : '') };
   } catch (e) {
@@ -161,7 +158,7 @@ function writeState(state) {
       fs.renameSync(TMP_PATH, STATE_PATH);
     } catch (e) {
       fs.writeFileSync(STATE_PATH, content, 'utf-8');
-      try { fs.unlinkSync(TMP_PATH); } catch (e2) {}
+      try { fs.unlinkSync(TMP_PATH); } catch (e2) { /* tmp уберётся следующей записью */ }
     }
     return true;
   } catch (e) {
@@ -170,13 +167,8 @@ function writeState(state) {
   }
 }
 
-function getMode() {
-  return readState().mode;
-}
-
-function isLayersMode() {
-  return getMode() === 'layers';
-}
+function getMode() { return readState().mode; }
+function isLayersMode() { return getMode() === 'layers'; }
 
 function countState(state) {
   let layers = 0;
@@ -192,12 +184,11 @@ function countState(state) {
   return { layers, widgets, scenes };
 }
 
-/** Быстрый статус для интерфейса — без подключения к OBS. */
 function getStatus() {
   const state = readState();
   const c = countState(state);
   return {
-    supported: true,
+    supported: layout.isReady(),
     mode: state.mode,
     updatedAt: state.updatedAt || 0,
     exists: fs.existsSync(STATE_PATH),
@@ -205,7 +196,8 @@ function getStatus() {
     canvas: state.canvas,
     layerCount: c.layers,
     widgetCount: c.widgets,
-    scenes: c.scenes
+    scenes: c.scenes,
+    manifest: layout.getStatus()
   };
 }
 
@@ -233,6 +225,7 @@ async function collectBrowserInputs(port, log) {
     log(`Не удалось получить список источников: ${e.message}`, 'error');
     return map;
   }
+
   for (const input of inputs) {
     const kind = input.unversionedInputKind || input.inputKind;
     if (kind !== 'browser_source') continue;
@@ -289,10 +282,7 @@ function makeItem(entry, log) {
   };
 }
 
-/**
- * Снимок ЖИВОЙ раскладки OBS. Единственный источник правды для сборки слоёв.
- * Предполагает уже открытое соединение.
- */
+/** Снимок ЖИВОЙ раскладки OBS. Предполагает уже открытое соединение. */
 async function collectSnapshot(port, sendLog) {
   const log = logger(sendLog);
   const canvas = await readCanvas(log);
@@ -326,10 +316,7 @@ async function collectSnapshot(port, sendLog) {
     const classified = [];
     for (const item of items) {
       const info = browsers.get(item.sourceName);
-      if (!info) {
-        classified.push({ kind: 'other' });
-        continue;
-      }
+      if (!info) { classified.push({ kind: 'other' }); continue; }
       let transform = null;
       try {
         const res = await obs.call('GetSceneItemTransform', { sceneName, sceneItemId: item.sceneItemId });
@@ -349,15 +336,12 @@ async function collectSnapshot(port, sendLog) {
       });
     }
 
-    // Прогоны подряд идущих виджетов.
+    // Прогоны подряд идущих виджетов: всё чужое — разделитель.
     const runs = [];
     let current = null;
     for (const c of classified) {
       if (c.kind !== 'widget') { current = null; continue; }
-      if (!current) {
-        current = { startIndex: c.index, entries: [] };
-        runs.push(current);
-      }
+      if (!current) { current = { startIndex: c.index, entries: [] }; runs.push(current); }
       current.entries.push(c);
     }
 
@@ -373,7 +357,6 @@ async function collectSnapshot(port, sendLog) {
       index: run.startIndex,
       items: run.entries.map(entry => makeItem(entry, log))
     }));
-
     scenes[sceneName] = { layers };
 
     for (const run of runs) {
@@ -384,7 +367,6 @@ async function collectSnapshot(port, sendLog) {
         }
       }
     }
-
     log(`«${sceneShortName(sceneName)}»: слоёв ${layers.length}, виджетов ${runs.reduce((s, r) => s + r.entries.length, 0)}.`, 'success');
   }
 
@@ -438,10 +420,7 @@ async function applyLayers(state, port, sendLog) {
       try {
         if (!inputNames.has(layer.name)) {
           await obs.call('CreateInput', {
-            sceneName,
-            inputName: layer.name,
-            inputKind: 'browser_source',
-            inputSettings: settings
+            sceneName, inputName: layer.name, inputKind: 'browser_source', inputSettings: settings
           });
           inputNames.add(layer.name);
           log(`Создан источник «${layer.name}»`, 'success');
@@ -449,23 +428,15 @@ async function applyLayers(state, port, sendLog) {
           await obs.call('SetInputSettings', { inputName: layer.name, inputSettings: settings, overlay: true });
         }
 
-        const itemId = await enforceSingleItem(sceneName, layer.name);
-        await obs.call('SetSceneItemTransform', {
-          sceneName,
-          sceneItemId: itemId,
-          sceneItemTransform: {
-            positionX: 0, positionY: 0,
-            scaleX: 1, scaleY: 1,
-            cropTop: 0, cropBottom: 0, cropLeft: 0, cropRight: 0,
-            alignment: 5,
-            boundsType: 'OBS_BOUNDS_NONE'
-          }
+        const { itemId } = await ensureItem(sceneName, layer.name);
+        await applyTransform(sceneName, itemId, {
+          positionX: 0, positionY: 0, scaleX: 1, scaleY: 1,
+          cropTop: 0, cropBottom: 0, cropLeft: 0, cropRight: 0
         });
         await obs.call('SetSceneItemEnabled', { sceneName, sceneItemId: itemId, sceneItemEnabled: true });
         // Каждый уже установленный слой сдвигает индексы на +1 — учитываем это.
         await obs.call('SetSceneItemIndex', {
-          sceneName,
-          sceneItemId: itemId,
+          sceneName, sceneItemId: itemId,
           sceneItemIndex: Math.max(0, Math.round(toNum(layer.index, 0)) + k)
         });
         placed++;
@@ -484,9 +455,7 @@ async function hideOriginals(state, sendLog) {
   for (const rec of restore.shutdown || []) {
     try {
       await obs.call('SetInputSettings', {
-        inputName: rec.inputName,
-        inputSettings: { shutdown: true },
-        overlay: true
+        inputName: rec.inputName, inputSettings: { shutdown: true }, overlay: true
       });
     } catch (e) {
       console.warn('[Composite] shutdown:true не применён для', rec.inputName, e.message);
@@ -522,9 +491,39 @@ async function hideOriginals(state, sendLog) {
 }
 
 /**
- * Возврат в «Раздельно»: удаляем слои, возвращаем видимость и shutdown.
- * Трансформы оригиналов НИКОГДА не трогаются — раскладка стримера цела.
+ * Ремонт «осиротевшего» shutdown. Если файл раскладки потерян, оригиналы могли
+ * остаться выгружаемыми — это и есть мерцание при переключении сцен.
+ * Вызывается ТОЛЬКО при возврате в «Раздельно».
  */
+async function repairOrphanShutdown(known, sendLog) {
+  const log = logger(sendLog);
+  let inputs = [];
+  try { inputs = (await obs.call('GetInputList')).inputs || []; }
+  catch (e) { return 0; }
+
+  let repaired = 0;
+  for (const input of inputs) {
+    const kind = input.unversionedInputKind || input.inputKind;
+    if (kind !== 'browser_source') continue;
+    if (!layout.isWidgetName(input.inputName)) continue;
+    if (isLayerName(input.inputName)) continue;
+    if (known.has(input.inputName)) continue;
+    try {
+      const st = (await obs.call('GetInputSettings', { inputName: input.inputName })).inputSettings || {};
+      if (st.shutdown !== true) continue;
+      await obs.call('SetInputSettings', {
+        inputName: input.inputName, inputSettings: { shutdown: false }, overlay: true
+      });
+      repaired++;
+      log(`«${input.inputName}»: выгрузка при скрытии отключена (не было в снимке).`, 'warn');
+    } catch (e) {
+      console.warn('[Composite] shutdown не отремонтирован:', input.inputName, e.message);
+    }
+  }
+  return repaired;
+}
+
+/** Возврат в «Раздельно»: удаляем слои, возвращаем видимость и shutdown. */
 async function restoreOriginals(state, sendLog) {
   const log = logger(sendLog);
   const safe = state || emptyState();
@@ -550,7 +549,9 @@ async function restoreOriginals(state, sendLog) {
     }
   }
 
+  const known = new Set();
   for (const rec of (safe.restore && safe.restore.shutdown) || []) {
+    known.add(rec.inputName);
     if (!names.has(rec.inputName)) continue;
     try {
       await obs.call('SetInputSettings', {
@@ -563,6 +564,8 @@ async function restoreOriginals(state, sendLog) {
     }
   }
 
+  const repaired = await repairOrphanShutdown(known, log);
+
   const byScene = new Map();
   for (const rec of (safe.restore && safe.restore.items) || []) {
     if (!byScene.has(rec.sceneName)) byScene.set(rec.sceneName, []);
@@ -572,8 +575,7 @@ async function restoreOriginals(state, sendLog) {
   let shown = 0;
   for (const [sceneName, recs] of byScene) {
     let items = [];
-    try { items = await listItems(sceneName); }
-    catch (e) { continue; }
+    try { items = await listItems(sceneName); } catch (e) { continue; }
     for (const rec of recs) {
       for (const item of items.filter(i => i.sourceName === rec.sourceName)) {
         try {
@@ -588,8 +590,8 @@ async function restoreOriginals(state, sendLog) {
     }
   }
 
-  log(`Оригиналы возвращены: элементов ${shown}, слоёв убрано ${layerNames.length}.`, 'success');
-  return { shown, removed: layerNames.length };
+  log(`Оригиналы возвращены: элементов ${shown}, слоёв убрано ${layerNames.length}, shutdown repaired ${repaired}.`, 'success');
+  return { shown, removed: layerNames.length, repaired };
 }
 
 /** Страховка для «Авто-настройки OBS»: вызвать ВНУТРИ уже открытого соединения. */
@@ -608,14 +610,24 @@ async function runAssemble(customPath, portHttp, sendLog) {
   const log = logger(sendLog);
   const port = Number(portHttp) || DEFAULT_PORT;
   const result = { status: 'ok', mode: 'layers', layers: 0, widgets: 0, scenes: 0, message: '' };
+  let connected = false;
 
   try {
+    if (!layout.isReady()) {
+      const st = layout.getStatus();
+      result.status = 'error';
+      result.mode = getMode();
+      result.message = `Манифест раскладки недоступен (${st.error}). Сборка отменена, ничего не изменено.`;
+      log(result.message, 'error');
+      return result;
+    }
+
     log('Слои: подключение к OBS WebSocket...', 'info');
-    const connected = await connectObs(customPath, log);
+    connected = await connectObs(customPath, log, { label: 'composite-assemble' });
     if (!connected) throw new Error('OBS не отвечает. Проверьте WebSocket: порт 4455, аутентификация снята.');
 
-    // Всегда начинаем с чистого «Раздельно»: снимаем старую сборку и возвращаем видимость,
-    // иначе снимок прочитает уже скрытые нами источники как «выключенные стримером».
+    // Всегда начинаем с чистого «Раздельно»: иначе снимок прочитает уже скрытые
+    // нами источники как «выключенные стримером».
     const prev = readState();
     await restoreOriginals(prev, log);
 
@@ -624,10 +636,11 @@ async function runAssemble(customPath, portHttp, sendLog) {
     const counts = countState({ scenes: snapshot.scenes });
 
     if (counts.widgets === 0) {
-      await safeDisconnect();
       result.status = 'nothing';
+      result.mode = 'split';
       result.message = 'В сценах пака не найдено ни одного виджета лаунчера. Сначала выполните «Авто-настройка OBS».';
       log(result.message, 'warn');
+      writeState({ ...emptyState(port), canvas: snapshot.canvas, updatedAt: Date.now() });
       return result;
     }
 
@@ -640,6 +653,7 @@ async function runAssemble(customPath, portHttp, sendLog) {
       scenes: snapshot.scenes,
       restore: snapshot.restore
     };
+
     // Файл пишем ДО создания источников: страница-слой должна успеть его прочитать.
     if (!writeState(baking)) throw new Error('Не удалось записать data/composite-layout.json');
 
@@ -647,11 +661,7 @@ async function runAssemble(customPath, portHttp, sendLog) {
     if (placed === 0) throw new Error('Ни один слой не удалось разместить в OBS.');
 
     await hideOriginals(baking, log);
-
-    const finalState = { ...baking, mode: 'layers', updatedAt: Date.now() };
-    writeState(finalState);
-
-    await safeDisconnect();
+    writeState({ ...baking, mode: 'layers', updatedAt: Date.now() });
 
     result.layers = counts.layers;
     result.widgets = counts.widgets;
@@ -660,40 +670,45 @@ async function runAssemble(customPath, portHttp, sendLog) {
     log(`✅ ${result.message}`, 'success');
     return result;
   } catch (error) {
-    await safeDisconnect();
     result.status = 'error';
     result.mode = getMode();
     result.message = error.message;
     log(`Ошибка сборки слоёв: ${error.message}`, 'error');
     return result;
+  } finally {
+    if (connected) await safeDisconnect();
   }
 }
 
 async function runDisassemble(customPath, sendLog) {
   const log = logger(sendLog);
-  const result = { status: 'ok', mode: 'split', removed: 0, restored: 0, message: '' };
+  const result = { status: 'ok', mode: 'split', removed: 0, restored: 0, repaired: 0, message: '' };
+  let connected = false;
+
   try {
     log('Слои: подключение к OBS WebSocket...', 'info');
-    const connected = await connectObs(customPath, log);
+    connected = await connectObs(customPath, log, { label: 'composite-disassemble' });
     if (!connected) throw new Error('OBS не отвечает. Проверьте WebSocket: порт 4455, аутентификация снята.');
 
     const state = readState();
     const res = await restoreOriginals(state, log);
     writeState({ ...emptyState(state.port), canvas: state.canvas, updatedAt: Date.now() });
 
-    await safeDisconnect();
     result.removed = res.removed;
     result.restored = res.shown;
+    result.repaired = res.repaired || 0;
     result.message = `Слои разобраны. Отдельных источников возвращено: ${res.shown}. Раскладка не изменялась.`;
+    if (result.repaired) result.message += ` Дополнительно снята выгрузка у ${result.repaired} ист.`;
     log(`✅ ${result.message}`, 'success');
     return result;
   } catch (error) {
-    await safeDisconnect();
     result.status = 'error';
     result.mode = getMode();
     result.message = error.message;
     log(`Ошибка разборки слоёв: ${error.message}`, 'error');
     return result;
+  } finally {
+    if (connected) await safeDisconnect();
   }
 }
 

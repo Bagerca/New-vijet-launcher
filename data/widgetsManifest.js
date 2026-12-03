@@ -1,4 +1,12 @@
-/* ФАЙЛ: data/widgetsManifest.js — v7.8 (startscreen/endscreen: полный набор ключей + тест-кнопки; очередь переноса пуста) */
+/* ФАЙЛ: data/widgetsManifest.js — v8 (Фаза C: числовые границы min/max переехали сюда)
+ *
+ * ГРАНИЦЫ ЧИСЕЛ. Раньше min/max жили в ~18 виджетах и ещё в ~18 дашбордах,
+ * а сервер не клампил вообще: volume: 9999 сохранялся в конфиг как есть.
+ * Теперь предел объявлен здесь, backend/config/schema.js применяет его в
+ * normalize(), а виджеты и дашборды могут читать те же значения.
+ *
+ * Состав контролов и дефолты не изменены — добавлены только min/max.
+ */
 import { MediaLibrary } from '../widgets/media/media-db.js';
 
 const libraryOptions = Object.keys(MediaLibrary).map(key => ({
@@ -65,7 +73,7 @@ const defaultPlaylist = [
   "https://youtu.be/1Wkkjboe48c?si=eBF5XWoKPC9Kb1bP",
   "https://youtu.be/EP_htfxJXfo?si=vMD0XBiA39gpi0Xm",
   "https://youtu.be/R4ci67fvLDM?si=kuL0tSsN0ZygYQZP"
-].join("\n");
+].join('\n');
 
 export const widgetsManifest = [
   {
@@ -86,7 +94,7 @@ export const widgetsManifest = [
     description: "Кибер-лиса на рамке. Реагирует на чат, музыку, TTS и смерти.",
     controls: [
       { key: "enabled", label: "Показывать питомца", type: "checkbox", default: true, cmd: "!peton" },
-      { key: "sleepTimeout", label: "Засыпает через (секунд тишины)", type: "number", default: 120, cmd: "!petsleep" },
+      { key: "sleepTimeout", label: "Засыпает через (секунд тишины)", type: "number", default: 120, min: 5, max: 3600, cmd: "!petsleep" },
       { key: "feedRewardName", label: "Награда за баллы (Кормление)", type: "text", default: "Покормить лису", cmd: "!petfeed" },
       { key: "vipUsers", label: "VIP зрители (Ники через запятую)", type: "textarea", default: "bagercaa, to_be_ang", cmd: "!petvip" },
       { key: "forbiddenWords", label: "Бан-ворды (через запятую)", type: "textarea", default: "даун, пидор, негр", cmd: "!petban" },
@@ -101,9 +109,9 @@ export const widgetsManifest = [
     controls: [
       { key: "enabled", label: "Показывать оповещения", type: "checkbox", default: true, cmd: "!alerts" },
       { key: "soundEnabled", label: "Звук оповещений", type: "checkbox", default: true },
-      { key: "volume", label: "Громкость звука (%)", type: "range", default: 40, cmd: "!alertvol" },
-      { key: "duration", label: "Длительность показа (секунды)", type: "number", default: 5, cmd: "!alertdur" },
-      { key: "scale", label: "Масштаб карточки (%)", type: "number", default: 100 },
+      { key: "volume", label: "Громкость звука (%)", type: "range", default: 40, min: 0, max: 100, cmd: "!alertvol" },
+      { key: "duration", label: "Длительность показа (секунды)", type: "number", default: 5, min: 1, max: 30, cmd: "!alertdur" },
+      { key: "scale", label: "Масштаб карточки (%)", type: "number", default: 100, min: 60, max: 150 },
       { key: "position", label: "Позиция на экране", type: "select", default: "top", options: alertPositionOptions },
       { type: "button", label: "Тест: Платная подписка", action: "TEST_ALERT", payload: { type: "sub", user: "СуперФанат", message: "Обожаю твои стримы!", target: "all" } }
     ]
@@ -127,13 +135,13 @@ export const widgetsManifest = [
     description: "Интерактивные созвездия на фоне трансляции. Плотность, связи, свечение, мерцание, duo-палитра и реакция на курсор. Полная настройка — в «Оверлеи 2.0».",
     controls: [
       { key: "enabled", label: "Включить частицы", type: "checkbox", default: true, cmd: "!particleson" },
-      { key: "count", label: "Количество (10–100)", type: "number", default: 30, cmd: "!pcount" },
-      { key: "distance", label: "Длина связей (25–200)", type: "number", default: 80, cmd: "!pdist" },
-      { key: "speed", label: "Скорость (0.1–2.0)", type: "number", step: "0.1", default: 0.2, cmd: "!pspeed" },
-      { key: "size", label: "Размер частиц (%)", type: "number", default: 100 },
-      { key: "glow", label: "Свечение (%)", type: "range", default: 60 },
-      { key: "links", label: "Яркость связей (%)", type: "range", default: 40 },
-      { key: "twinkle", label: "Мерцание (%)", type: "range", default: 50 },
+      { key: "count", label: "Количество (10–100)", type: "number", default: 30, min: 10, max: 100, cmd: "!pcount" },
+      { key: "distance", label: "Длина связей (25–200)", type: "number", default: 80, min: 25, max: 200, cmd: "!pdist" },
+      { key: "speed", label: "Скорость (0.1–2.0)", type: "number", step: "0.1", default: 0.2, min: 0.1, max: 2, cmd: "!pspeed" },
+      { key: "size", label: "Размер частиц (%)", type: "number", default: 100, min: 50, max: 200 },
+      { key: "glow", label: "Свечение (%)", type: "range", default: 60, min: 0, max: 100 },
+      { key: "links", label: "Яркость связей (%)", type: "range", default: 40, min: 0, max: 100 },
+      { key: "twinkle", label: "Мерцание (%)", type: "range", default: 50, min: 0, max: 100 },
       { key: "interactive", label: "Реакция на курсор", type: "checkbox", default: true },
       { key: "duo", label: "Двухцветная палитра", type: "checkbox", default: false },
       { key: "color", label: "Основной цвет", type: "color", default: "#ff007f", cmd: "!pcolor" },
@@ -148,16 +156,16 @@ export const widgetsManifest = [
     description: "Счётчик с комбо, тряской и звуком. Мастер-тумблер главный: скрытый счётчик не показывается сам.",
     controls: [
       { key: "enabled", label: "Отображать счетчик на экране", type: "checkbox", default: false, cmd: "!deathshow" },
-      { key: "deathsCount", label: "Количество смертей", type: "number", default: 0, cmd: "!deathset" },
+      { key: "deathsCount", label: "Количество смертей", type: "number", default: 0, min: 0, max: 99999, cmd: "!deathset" },
       { key: "color", label: "Цвет счетчика", type: "color", default: "#ff0050", cmd: "!deathc" },
       { key: "comboColor", label: "Цвет комбо", type: "color", default: "#ff8c00" },
       { key: "label", label: "Подпись над цифрой", type: "text", default: "DEATHS" },
-      { key: "fontSize", label: "Размер цифры (px)", type: "number", default: 64 },
-      { key: "shakeIntensity", label: "Сила тряски (%)", type: "range", default: 100 },
-      { key: "comboWindow", label: "Окно комбо (секунды)", type: "number", default: 8 },
-      { key: "comboThreshold", label: "Порог комбо (смертей подряд)", type: "number", default: 2 },
+      { key: "fontSize", label: "Размер цифры (px)", type: "number", default: 64, min: 24, max: 140 },
+      { key: "shakeIntensity", label: "Сила тряски (%)", type: "range", default: 100, min: 0, max: 100 },
+      { key: "comboWindow", label: "Окно комбо (секунды)", type: "number", default: 8, min: 1, max: 60 },
+      { key: "comboThreshold", label: "Порог комбо (смертей подряд)", type: "number", default: 2, min: 2, max: 20 },
       { key: "soundEnabled", label: "Звук смерти", type: "checkbox", default: true },
-      { key: "soundVolume", label: "Громкость звука (%)", type: "range", default: 60 }
+      { key: "soundVolume", label: "Громкость звука (%)", type: "range", default: 60, min: 0, max: 100 }
     ]
   },
   {
@@ -170,13 +178,13 @@ export const widgetsManifest = [
       { key: "mode", label: "Режим анимации", type: "select", default: "bubble", cmd: "!emotesmode", options: [
         { label: "Пузыри (Плавное всплытие)", value: "bubble" },
         { label: "Фонтан (Резкий взрыв)", value: "fountain" }
-      ]},
-      { key: "maxEmotes", label: "Макс. смайлов за раз", type: "number", default: 20, cmd: "!emotesmax" },
-      { key: "size", label: "Размер смайлов (%)", type: "number", default: 100 },
-      { key: "speed", label: "Скорость полёта (%)", type: "number", default: 100 },
-      { key: "glow", label: "Свечение (%)", type: "range", default: 60 },
-      { key: "blur", label: "Глубина резкости (%)", type: "range", default: 40 },
-      { key: "sway", label: "Амплитуда качки (%)", type: "range", default: 60 },
+      ] },
+      { key: "maxEmotes", label: "Макс. смайлов за раз", type: "number", default: 20, min: 1, max: 40, cmd: "!emotesmax" },
+      { key: "size", label: "Размер смайлов (%)", type: "number", default: 100, min: 60, max: 200 },
+      { key: "speed", label: "Скорость полёта (%)", type: "number", default: 100, min: 50, max: 200 },
+      { key: "glow", label: "Свечение (%)", type: "range", default: 60, min: 0, max: 100 },
+      { key: "blur", label: "Глубина резкости (%)", type: "range", default: 40, min: 0, max: 100 },
+      { key: "sway", label: "Амплитуда качки (%)", type: "range", default: 60, min: 0, max: 100 },
       { type: "button", label: "Тест: Kappa ×6", action: "TEST_EMOTES", payload: { user: "Тест", target: "all", count: 6 } }
     ]
   },
@@ -186,9 +194,9 @@ export const widgetsManifest = [
     title: "📢 Реклама стримера (Shoutout)",
     description: "3D-карточка рекомендации канала (!so @ник). Очередь, звук и длительность. Полная настройка — в «Оверлеи 2.0».",
     controls: [
-      { key: "duration", label: "Длительность показа (секунды)", type: "number", default: 8, cmd: "!sodur" },
+      { key: "duration", label: "Длительность показа (секунды)", type: "number", default: 8, min: 2, max: 30, cmd: "!sodur" },
       { key: "soundEnabled", label: "Звук рекомендации", type: "checkbox", default: true },
-      { key: "volume", label: "Громкость звука (%)", type: "range", default: 50 },
+      { key: "volume", label: "Громкость звука (%)", type: "range", default: 50, min: 0, max: 100 },
       { type: "button", label: "Тест: Реклама", action: "TEST_SHOUTOUT", payload: { user: "ksusha__sher" } }
     ]
   },
@@ -199,7 +207,7 @@ export const widgetsManifest = [
     description: "Умный виджет прогресса с автоматическим парсингом Twitch. Мастер-тумблер, цель, подпись и цвет. Полная настройка — в «Оверлеи 2.0».",
     controls: [
       { key: "isActive", label: "Показывать шкалу", type: "checkbox", default: true, cmd: "!goalshow" },
-      { key: "goalTarget", label: "Цель (Фолловеры)", type: "number", default: 200, cmd: "!goal" },
+      { key: "goalTarget", label: "Цель (Фолловеры)", type: "number", default: 200, min: 1, max: 1000000, cmd: "!goal" },
       { key: "goalTitle", label: "Текст цели", type: "text", default: "ФОЛЛОВЕРЫ:", cmd: "!goaltext" },
       { key: "goalColor", label: "Цвет цели", type: "color", default: "#00ff66", cmd: "!goalc" }
     ]
@@ -213,12 +221,12 @@ export const widgetsManifest = [
       { key: "isActive", label: "Показывать чат на экране", type: "checkbox", default: true, cmd: "!chat" },
       { key: "skin", label: "Скин бабла", type: "select", default: "glass", options: chatSkinOptions, cmd: "!chatskin" },
       { key: "bgColor", label: "Цвет фона", type: "color", default: "#ffffff", cmd: "!chatbg" },
-      { key: "bgOpacity", label: "Прозрачность фона (%)", type: "range", default: 95, cmd: "!chatop" },
+      { key: "bgOpacity", label: "Прозрачность фона (%)", type: "range", default: 95, min: 0, max: 100, cmd: "!chatop" },
       { key: "textColor", label: "Цвет текста", type: "color", default: "#2c2c2e", cmd: "!chatc" },
-      { key: "nickSize", label: "Размер ника (px)", type: "number", default: 21, cmd: "!chatnick" },
-      { key: "fontSize", label: "Размер текста (px)", type: "number", default: 26, cmd: "!chatsz" },
-      { key: "messageLife", label: "Время жизни сообщения (сек, 0 — всегда)", type: "number", default: 0, cmd: "!chatlife" },
-      { key: "maxMessages", label: "Максимум сообщений в кадре", type: "number", default: 8, cmd: "!chatmax" },
+      { key: "nickSize", label: "Размер ника (px)", type: "number", default: 21, min: 12, max: 32, cmd: "!chatnick" },
+      { key: "fontSize", label: "Размер текста (px)", type: "number", default: 26, min: 14, max: 40, cmd: "!chatsz" },
+      { key: "messageLife", label: "Время жизни сообщения (сек, 0 — всегда)", type: "number", default: 0, min: 0, max: 300, cmd: "!chatlife" },
+      { key: "maxMessages", label: "Максимум сообщений в кадре", type: "number", default: 8, min: 3, max: 60, cmd: "!chatmax" },
       { type: "button", label: "Тест: сообщение в чат", action: "CHAT_TEST", payload: { user: "Зритель", text: "Привет, стрим! Kappa", color: "#00e5ff" } }
     ]
   },
@@ -231,11 +239,11 @@ export const widgetsManifest = [
       { key: "accentColor", label: "Цвет акцентов", type: "color", default: "#ff4d85", cmd: "!playerc" },
       { type: "button", label: "⏭ Скипнуть трек", action: "PLAYER_SKIP", payload: {}, cmd: "!skip" },
       { type: "button", label: "⏹ Остановить плеер", action: "PLAYER_STOP", payload: {}, cmd: "!stop" },
-      { key: "volume", label: "Громкость заказов зрителей (%)", type: "range", default: 30, cmd: "!vol" },
+      { key: "volume", label: "Громкость заказов зрителей (%)", type: "range", default: 30, min: 0, max: 100, cmd: "!vol" },
       { key: "playlistEnabled", label: "Включить фоновый плейлист", type: "checkbox", default: false, cmd: "!bgplay" },
       { key: "playlistUrls", label: "Ссылки для фона (каждая с новой строки)", type: "textarea", default: defaultPlaylist },
       { key: "playlistShuffle", label: "Случайный порядок (Shuffle)", type: "checkbox", default: true },
-      { key: "bgVolume", label: "Громкость фоновой музыки (%)", type: "range", default: 15, cmd: "!bgvol" }
+      { key: "bgVolume", label: "Громкость фоновой музыки (%)", type: "range", default: 15, min: 0, max: 100, cmd: "!bgvol" }
     ]
   },
   {
@@ -245,8 +253,8 @@ export const widgetsManifest = [
     description: "Настройка новостной ленты внизу экрана.",
     controls: [
       { key: "isActive", label: "Включить строку", type: "checkbox", default: true, cmd: "!ticker" },
-      { key: "speed", label: "Скорость (пиксели/сек)", type: "number", default: 120, cmd: "!tickerspd" },
-      { key: "interval", label: "Интервал (сек)", type: "number", default: 60, cmd: "!tickerint" },
+      { key: "speed", label: "Скорость (пиксели/сек)", type: "number", default: 120, min: 20, max: 600, cmd: "!tickerspd" },
+      { key: "interval", label: "Интервал (сек)", type: "number", default: 60, min: 5, max: 600, cmd: "!tickerint" },
       { key: "messages", label: "Сообщения (каждое с новой строки)", type: "textarea", default: "<span class='t-highlight'>МУЗЫКА</span> Заказывайте треки!", cmd: "!tickermsg" },
       { type: "button", label: "Тест: Срочная новость", action: "TICKER_CUSTOM", payload: { msg: "ВНИМАНИЕ! Вы пробили цель по лайкам!", badge: "АЛЕРТ", color: "#00ff66" } }
     ]
@@ -258,7 +266,7 @@ export const widgetsManifest = [
     description: "Анимированный блок со ссылками на соцсети.",
     controls: [
       { key: "isActive", label: "Включить ротатор", type: "checkbox", default: true, cmd: "!socials" },
-      { key: "interval", label: "Смена слайда (сек)", type: "number", default: 30, cmd: "!socialsint" },
+      { key: "interval", label: "Смена слайда (сек)", type: "number", default: 30, min: 3, max: 600, cmd: "!socialsint" },
       { key: "tgHandle", label: "Telegram", type: "text", default: "t.me/yourchannel", cmd: "!stg" },
       { key: "ttHandle", label: "TikTok", type: "text", default: "@your_tiktok", cmd: "!stt" },
       { key: "vkHandle", label: "ВКонтакте", type: "text", default: "vk.com/yourgroup", cmd: "!svk" }
@@ -296,13 +304,13 @@ export const widgetsManifest = [
     description: "Синтез речи из чата (!tts текст). Два движка: Web Speech и аудио для OBS. Персональные голоса, фильтр ссылок. Полная настройка — в «Оверлеи 2.0».",
     controls: [
       { key: "enabled", label: "Включить TTS", type: "checkbox", default: true, cmd: "!ttson" },
-      { key: "volume", label: "Громкость (%)", type: "range", default: 100, cmd: "!ttsvol" },
-      { key: "maxLength", label: "Макс. символов", type: "number", default: 150, cmd: "!ttsmax" },
-      { key: "pitch", label: "Высота голоса (0.1–2)", type: "number", step: "0.1", default: 1 },
-      { key: "rate", label: "Скорость речи (0.5–2)", type: "number", step: "0.1", default: 1.1 },
+      { key: "volume", label: "Громкость (%)", type: "range", default: 100, min: 0, max: 100, cmd: "!ttsvol" },
+      { key: "maxLength", label: "Макс. символов", type: "number", default: 150, min: 10, max: 500, cmd: "!ttsmax" },
+      { key: "pitch", label: "Высота голоса (0.1–2)", type: "number", step: "0.1", default: 1, min: 0.1, max: 2 },
+      { key: "rate", label: "Скорость речи (0.5–2)", type: "number", step: "0.1", default: 1.1, min: 0.5, max: 2 },
       { key: "engine", label: "Движок озвучки", type: "select", default: "auto", options: ttsEngineOptions },
       { key: "voice", label: "Голос аудио-движка", type: "select", default: "Maxim", options: ttsVoiceOptions },
-      { key: "queueMax", label: "Макс. фраз в очереди", type: "number", default: 8 },
+      { key: "queueMax", label: "Макс. фраз в очереди", type: "number", default: 8, min: 1, max: 20 },
       { key: "accentColor", label: "Цвет акцента", type: "color", default: "#ff4477" },
       { key: "showVisual", label: "Показывать карточку на экране", type: "checkbox", default: true },
       { key: "filterLinks", label: "Заменять ссылки словом «ссылка»", type: "checkbox", default: true },
@@ -319,7 +327,7 @@ export const widgetsManifest = [
       { key: "text1", label: "Строка 1", type: "text", default: "Ало,", cmd: "!st1" },
       { key: "text2", label: "Строка 2", type: "text", default: "Здравствуйте,", cmd: "!st2" },
       { key: "text3", label: "Строка 3", type: "text", default: "Добрый вечер", cmd: "!st3" },
-      { key: "timerMinutes", label: "Таймер (минут)", type: "number", default: 5, cmd: "!timer" },
+      { key: "timerMinutes", label: "Таймер (минут)", type: "number", default: 5, min: 0, max: 180, cmd: "!timer" },
       { key: "statusText", label: "Бейдж статуса", type: "text", default: "ОЖИДАНИЕ ТРАНСЛЯЦИИ" },
       { key: "footerText", label: "Подпись перед таймером", type: "text", default: "Заваривайте чаёк, скоро начинаем" },
       { key: "doneText", label: "Текст по окончании отсчёта", type: "text", default: "ПОГНАЛИ!" },
@@ -339,13 +347,13 @@ export const widgetsManifest = [
     controls: [
       { key: "title", label: "Главный текст", type: "textarea", default: "Спасибо за просмотр!", cmd: "!endtitle" },
       { key: "subtitle", label: "Подзаголовок", type: "textarea", default: "Увидимся на следующем стриме 💜", cmd: "!endsub" },
-      { key: "titleSize", label: "Размер заголовка (px)", type: "number", default: 85 },
+      { key: "titleSize", label: "Размер заголовка (px)", type: "number", default: 85, min: 40, max: 120 },
       { key: "statusText", label: "Бейдж статуса", type: "text", default: "ТРАНСЛЯЦИЯ ЗАВЕРШЕНА" },
       { key: "chatTitle", label: "Заголовок колодца чата", type: "text", default: "Чат трансляции" },
       { key: "chatHint", label: "Подсказка внутри колодца", type: "text", default: "Спасибо, что были в чате 💜" },
       { key: "showChatPanel", label: "Показывать колодец чата", type: "checkbox", default: true },
       { key: "accentPink", label: "Акцент 1 (Розовый)", type: "color", default: "#ff007f", cmd: "!ec1" },
-      { key: "accentGreen", label: "Акцент 2 (Зеленый)", type: "color", default: "#00ff66", cmd: "!ec2" },
+      { key: "accentGreen", label: "Акцент 2 (Зелёный)", type: "color", default: "#00ff66", cmd: "!ec2" },
       { type: "button", label: "Тест: проиграть появление", action: "ENDSCREEN_TEST", payload: { target: "all" } }
     ]
   }
