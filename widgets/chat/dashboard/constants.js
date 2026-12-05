@@ -1,4 +1,4 @@
-/* ФАЙЛ: widgets/chat/dashboard/constants.js — v3 (+ чип !chatnick, CSS v5) */
+/* ФАЙЛ: widgets/chat/dashboard/constants.js — v4 (OBS-координаты чата приведены к новой раскладке «Общения») */
 import { icons } from '../../../js/utils/icons.js';
 export const ic = (n) => (typeof icons[n] === 'function' ? icons[n]() : '');
 export const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -7,7 +7,9 @@ export const LOG_KEY = 'cd_chat_log_v1';
 export const LOG_MAX = 80;
 export const ARM_MS = 3000;
 export const WIDGET_W = 540, WIDGET_H = 1040;
-export const SCENE_W = 1920, SCENE_H = 1080, OBS_X = 1350;
+export const SCENE_W = 1920, SCENE_H = 1080;
+/* Новая раскладка «Общения»: чат @ (1371, 41) scale 0.961 → футпринт 519×999. */
+export const OBS_X = 1371, OBS_Y = 41, OBS_S = 0.961;
 export const COLORS = ['#ff4d85', '#00e5ff', '#00ff66', '#ff8c00', '#9146ff', '#ffd166', '#ff0050', '#24a1de'];
 export const EMOTE_CHIPS = ['Kappa', 'LUL', 'Keepo', 'Kreygasm', 'BibleThump', 'WutFace', 'HeyGuys', 'SeemGood'];
 export const PRESETS = [

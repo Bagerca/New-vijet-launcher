@@ -1,7 +1,6 @@
-/* ФАЙЛ: js/views/guideView.js — v2 (текст приведён к новому названию раздела «Оверлеи») */
+/* ФАЙЛ: js/views/guideView.js — v3 (системные команды реализованы: !refresh + пак сцен из чата) */
 import { store } from '../store.js';
 import { icons } from '../utils/icons.js';
-
 export const GuideView = {
 render: (state) => {
 // Автоматическая генерация списка команд из манифеста
@@ -22,19 +21,16 @@ return `
 </div>
 `;
 }).join('');
-
 const sysCmd = (cmd, desc) => `
 <li style="margin-bottom: 8px;">
 <code style="background: var(--bg-surface-hover); color: var(--accent-primary); padding: 2px 6px; border-radius: 4px; font-family: var(--font-mono); font-weight: 700;">${cmd}</code>
 <span style="color: var(--text-secondary);">— ${desc}</span>
 </li>`;
-
 return `
 <header class="view-header">
 <h1 class="view-title">Документация и Команды</h1>
 <p class="view-subtitle">Все функции лаунчера доступны для модераторов прямо из Twitch-чата.</p>
 </header>
-
 <div class="card mb-md">
 <h3 class="text-lg mb-md text-bold d-flex align-center gap-sm border-bottom pb-sm">
 ${icons.obs()} Подключение к OBS Studio
@@ -46,15 +42,15 @@ ${icons.obs()} Подключение к OBS Studio
 <li style="margin-bottom: 8px;"><strong>Инициализация:</strong> Перейдите на вкладку "Дашборд" и нажмите "Авто-настройка OBS". Лаунчер сам создаст 4 базовые сцены и разместит виджеты.</li>
 </ol>
 </div>
-
 <div class="card mb-md" style="border-color: var(--accent-glow);">
 <h3 class="text-lg mb-md text-bold d-flex align-center gap-sm border-bottom pb-sm">
 ${icons.sync()} Горячее обновление сцен (без перезапуска)
 </h3>
 <p class="text-secondary mb-md" style="line-height: 1.6;">
-Сцены обновляются отдельно от ядра лаунчера: <strong style="color: var(--text-primary);">Дашборд → Пак сцен → Проверить → Обновить сцены</strong>.
-После установки OBS-источники перезагружаются автоматически — лаунчер и OBS не перезапускаются, стрим не прерывается.
-Плеер пропускается, чтобы не рвать музыку. Откат к предыдущей версии — кнопка «Откат» там же.
+Модератор применяет новые файлы виджетов <strong style="color: var(--text-primary);">прямо из чата, пока стример в эфире</strong>:
+сначала файлы доставляются на машину стримера (замена файлов, git pull или пак-релиз), затем команда ниже сбрасывает кэш источников.
+Лаунчер и OBS не перезапускаются, стрим не прерывается. Плеер пропускается, чтобы не рвать музыку.
+Результат каждой команды появляется на экране приоритетной строкой тикера и в журнале лаунчера.
 </p>
 <ul style="list-style-type: none; padding-left: 0; margin: 0;">
 ${sysCmd('!refresh', 'перезагрузить все виджеты в OBS, кроме плеера')}
@@ -62,9 +58,27 @@ ${sysCmd('!refresh media chat', 'перезагрузить только пер�
 ${sysCmd('!refresh player', 'явно перезагрузить плеер (музыка продолжится с той же секунды)')}
 ${sysCmd('!refresh all', 'то же, что !refresh')}
 </ul>
-<p class="text-muted text-sm mt-md">Кулдаун 8 секунд между перезагрузками. Команды работают только для модераторов и стримера. Кнопки: «Перезагрузить сцены» на Дашборде, в разделе «Оверлеи» и в мобильной панели.</p>
+<p class="text-muted text-sm mt-md">Кулдаун 5 секунд между перезагрузками. Команды работают только для модераторов и стримера. Кнопки: «Перезагрузить сцены» на Дашборде, в разделе «Оверлеи» и в мобильной панели.</p>
 </div>
-
+<div class="card mb-md" style="border-color: var(--accent-secondary-glow);">
+<h3 class="text-lg mb-md text-bold d-flex align-center gap-sm border-bottom pb-sm">
+${icons.box()} Пак сцен из чата — модератор обновляет сам
+</h3>
+<p class="text-secondary mb-md" style="line-height: 1.6;">
+Опубликованный пак-релиз (<code style="background: var(--bg-surface-hover); padding: 2px 6px; border-radius: 4px;">pack-vX.Y.Z</code>) скачивается и активируется
+<strong style="color: var(--text-primary);">без захода стримера в лаунчер</strong>. Установка защищена подтверждением:
+первая команда проверяет релиз и ждёт 60 секунд, вторая — применяет. После установки сцены перезагружаются автоматически,
+плеер не трогается. Откат — одной командой.
+</p>
+<ul style="list-style-type: none; padding-left: 0; margin: 0;">
+${sysCmd('!packcheck', 'проверить доступный пак-релиз и подготовить обновление')}
+${sysCmd('!packupdate', 'то же, что !packcheck: проверка + ожидание подтверждения 60 с')}
+${sysCmd('!packupdate confirm', 'подтвердить и установить подготовленный пак')}
+${sysCmd('!packupdate cancel', 'отменить ожидающее обновление')}
+${sysCmd('!packrollback', 'откатить пак к предыдущей версии')}
+</ul>
+<p class="text-muted text-sm mt-md">Кулдаун 30 секунд между операциями с паком; одновременно выполняется только одна операция. Ответ модеру виден на стриме в бегущей строке (бейдж «ОБНОВЛЕНИЕ» / «СЦЕНЫ»), прогресс установки — на Дашборде. Те же действия доступны кнопками: Дашборд → Пак сцен.</p>
+</div>
 <div class="card">
 <h3 class="text-lg mb-md text-bold d-flex align-center gap-sm border-bottom pb-sm">
 ${icons.twitch()} Глобальные чат-команды модераторов

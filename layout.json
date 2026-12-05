@@ -1,0 +1,886 @@
+{
+  "🔴 [Сцена] Начало": {
+    "Виджет: Экран Начала": {
+      "index": 0,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Неоновые частицы": {
+      "index": 1,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Таймер стрима (Uptime)": {
+      "index": 2,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 606,
+      "positionY": 980,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Соцсети": {
+      "index": 3,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 960,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Чат Twitch": {
+      "index": 4,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 1392,
+      "positionY": 163,
+      "scaleX": 0.92,
+      "scaleY": 0.92,
+      "cropTop": 80
+    },
+    "Виджет: YouTube Плеер": {
+      "index": 5,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 1377,
+      "positionY": 112,
+      "scaleX": 1.1,
+      "scaleY": 1.1
+    },
+    "Виджет: Шкала цели": {
+      "index": 6,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 472,
+      "positionY": 0,
+      "scaleX": 1.29,
+      "scaleY": 1.29
+    },
+    "Виджет: Заглушка (Blur)": {
+      "index": 7,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Оповещения (Alerts)": {
+      "index": 8,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Реклама (Shoutout)": {
+      "index": 9,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Летящие смайлы": {
+      "index": 10,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Озвучка (TTS)": {
+      "index": 11,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    }
+  },
+  "🗣 [Сцена] Общение": {
+    "Виджет: Фон Общения": {
+      "index": 0,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Устройство захвата видео": {
+      "index": 1,
+      "enabled": true,
+      "kind": "foreign",
+      "positionX": 1330,
+      "positionY": 150,
+      "scaleX": -0.984,
+      "scaleY": 0.984,
+      "cropTop": 124,
+      "cropBottom": 125
+    },
+    "Виджет: Неоновые частицы": {
+      "index": 2,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Заглушка (Blur)": {
+      "index": 3,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Рамка вебки": {
+      "index": 4,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 140,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Соцсети": {
+      "index": 5,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Бегущая строка": {
+      "index": 6,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 520,
+      "positionY": 960,
+      "scaleX": 0.965,
+      "scaleY": 0.967
+    },
+    "Виджет: Медиа Инфо": {
+      "index": 7,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 24,
+      "positionY": 856,
+      "scaleX": 1.08,
+      "scaleY": 1.08
+    },
+    "Виджет: Таймер стрима (Uptime)": {
+      "index": 8,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 560,
+      "positionY": 880,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Шкала цели": {
+      "index": 9,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 880,
+      "positionY": 880,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Счетчик смертей": {
+      "index": 10,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 1069,
+      "positionY": 108,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Чат Twitch": {
+      "index": 11,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 1371,
+      "positionY": 41,
+      "scaleX": 0.961,
+      "scaleY": 0.961
+    },
+    "Виджет: YouTube Плеер": {
+      "index": 12,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 1334,
+      "positionY": 0,
+      "scaleX": 1.19,
+      "scaleY": 1.19
+    },
+    "Виджет: Летящие смайлы": {
+      "index": 13,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Реклама (Shoutout)": {
+      "index": 14,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Оповещения (Alerts)": {
+      "index": 15,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Озвучка (TTS)": {
+      "index": 16,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    }
+  },
+  "🎮 [Сцена] Игра": {
+    "Захват экрана": {
+      "index": 0,
+      "enabled": true,
+      "kind": "foreign",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Неоновые частицы": {
+      "index": 1,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Чат Twitch": {
+      "index": 2,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 6,
+      "positionY": 296,
+      "scaleX": 0.7,
+      "scaleY": 0.7,
+      "cropTop": 347
+    },
+    "Устройство захвата видео": {
+      "index": 3,
+      "enabled": true,
+      "kind": "foreign",
+      "positionX": 373,
+      "positionY": 162,
+      "scaleX": -0.276,
+      "scaleY": 0.276,
+      "cropTop": 124,
+      "cropBottom": 125
+    },
+    "Виджет: Заглушка (Blur)": {
+      "index": 4,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Рамка вебки": {
+      "index": 5,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 159,
+      "scaleX": 0.28,
+      "scaleY": 0.28
+    },
+    "Виджет: Счетчик смертей": {
+      "index": 6,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 241,
+      "positionY": 136,
+      "scaleX": 0.52,
+      "scaleY": 0.52
+    },
+    "Виджет: Медиа Инфо": {
+      "index": 7,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 0.8,
+      "scaleY": 0.8
+    },
+    "Виджет: Соцсети": {
+      "index": 8,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 1600,
+      "positionY": 0,
+      "scaleX": 0.8,
+      "scaleY": 0.8
+    },
+    "Виджет: Бегущая строка": {
+      "index": 9,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 535,
+      "positionY": 960,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Таймер стрима (Uptime)": {
+      "index": 10,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 10,
+      "positionY": 1006,
+      "scaleX": 0.84,
+      "scaleY": 0.84
+    },
+    "Виджет: Шкала цели": {
+      "index": 11,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 760,
+      "positionY": -10,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: YouTube Плеер": {
+      "index": 12,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 1520,
+      "positionY": 750,
+      "scaleX": 0.8,
+      "scaleY": 0.8
+    },
+    "Виджет: Летящие смайлы": {
+      "index": 13,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Реклама (Shoutout)": {
+      "index": 14,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Оповещения (Alerts)": {
+      "index": 15,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Озвучка (TTS)": {
+      "index": 16,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    }
+  },
+  "👋 [Сцена] Конец": {
+    "Виджет: Экран Конца": {
+      "index": 0,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Неоновые частицы": {
+      "index": 1,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Таймер стрима (Uptime)": {
+      "index": 2,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 606,
+      "positionY": 980,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Соцсети": {
+      "index": 3,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 960,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Чат Twitch": {
+      "index": 4,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 1392,
+      "positionY": 163,
+      "scaleX": 0.92,
+      "scaleY": 0.92,
+      "cropTop": 80
+    },
+    "Виджет: YouTube Плеер": {
+      "index": 5,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 1377,
+      "positionY": 112,
+      "scaleX": 1.1,
+      "scaleY": 1.1
+    },
+    "Виджет: Шкала цели": {
+      "index": 6,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 471,
+      "positionY": 0,
+      "scaleX": 1.29,
+      "scaleY": 1.29
+    },
+    "Виджет: Заглушка (Blur)": {
+      "index": 7,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Оповещения (Alerts)": {
+      "index": 8,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Реклама (Shoutout)": {
+      "index": 9,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Летящие смайлы": {
+      "index": 10,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    },
+    "Виджет: Озвучка (TTS)": {
+      "index": 11,
+      "enabled": true,
+      "kind": "widget",
+      "positionX": 0,
+      "positionY": 0,
+      "scaleX": 1,
+      "scaleY": 1
+    }
+  },
+  "_diagnostics": {
+    "globalAudio": [],
+    "localAudio": [
+      {
+        "name": "Захват выходного аудиопотока",
+        "kind": "wasapi_output_capture",
+        "volumeDb": -11.36,
+        "muted": false,
+        "settings": {
+          "device_id": "default"
+        },
+        "filters": []
+      },
+      {
+        "name": "Захват входного аудиопотока",
+        "kind": "wasapi_input_capture",
+        "volumeDb": -8.66,
+        "muted": false,
+        "settings": {
+          "device_id": "default"
+        },
+        "filters": [
+          {
+            "name": "Шумоподавление (Noise Suppression)",
+            "kind": "noise_suppress_filter_v2",
+            "enabled": true,
+            "settings": {}
+          },
+          {
+            "name": "Пропускной уровень шума",
+            "kind": "noise_gate_filter",
+            "enabled": true,
+            "settings": {
+              "close_threshold": -58,
+              "open_threshold": -50
+            }
+          },
+          {
+            "name": "Усиление (Gain)",
+            "kind": "gain_filter",
+            "enabled": true,
+            "settings": {}
+          },
+          {
+            "name": "Расширитель (Expander)",
+            "kind": "expander_filter",
+            "enabled": true,
+            "settings": {
+              "ratio": 3.5,
+              "threshold": -60
+            }
+          },
+          {
+            "name": "Компрессор (Compressor)",
+            "kind": "compressor_filter",
+            "enabled": true,
+            "settings": {
+              "output_gain": 30,
+              "ratio": 10.5,
+              "threshold": -12
+            }
+          },
+          {
+            "name": "Ограничитель (Limiter)",
+            "kind": "limiter_filter",
+            "enabled": true,
+            "settings": {
+              "threshold": 0
+            }
+          },
+          {
+            "name": "3-полосный эквалайзер (3-Band Equalizer)",
+            "kind": "basic_eq_filter",
+            "enabled": true,
+            "settings": {
+              "low": -7,
+              "mid": 1
+            }
+          },
+          {
+            "name": "Повышающий компрессор (Upward Compressor)",
+            "kind": "upward_compressor_filter",
+            "enabled": true,
+            "settings": {
+              "ratio": 1
+            }
+          }
+        ]
+      }
+    ],
+    "videoInputs": [
+      {
+        "name": "Устройство захвата видео",
+        "kind": "dshow_input",
+        "settings": {
+          "last_resolution": "1280x720",
+          "last_video_device_id": "Logi C270 HD WebCam:\\\\?\\usb#22vid_046d&pid_0825&mi_00#228&291556bf&0&0000#22{65e8773d-8f56-11d0-a3b9-00a0c9223196}\\global",
+          "resolution": "1280x720",
+          "video_device_id": "Logi C270 HD WebCam:\\\\?\\usb#22vid_046d&pid_0825&mi_00#228&291556bf&0&0000#22{65e8773d-8f56-11d0-a3b9-00a0c9223196}\\global"
+        },
+        "filters": []
+      },
+      {
+        "name": "Захват экрана",
+        "kind": "monitor_capture",
+        "settings": {
+          "method": 2,
+          "monitor_id": "\\\\?\\DISPLAY#MSI3BA9#5&1b7e1f49&1&UID4353#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}"
+        },
+        "filters": []
+      }
+    ],
+    "browserInputs": [
+      {
+        "name": "Виджет: Рамка вебки",
+        "id": "frame",
+        "ours": true,
+        "layer": false,
+        "url": "http://localhost:42069/frame/index.html",
+        "width": 1400,
+        "height": 850,
+        "shutdown": false,
+        "rerouteAudio": false,
+        "port": "42069"
+      },
+      {
+        "name": "Виджет: Чат Twitch",
+        "id": "chat",
+        "ours": true,
+        "layer": false,
+        "url": "http://localhost:42069/chat/index.html",
+        "width": 540,
+        "height": 1040,
+        "shutdown": false,
+        "rerouteAudio": false,
+        "port": "42069"
+      },
+      {
+        "name": "Виджет: YouTube Плеер",
+        "id": "player",
+        "ours": true,
+        "layer": false,
+        "url": "http://localhost:42069/player/index.html",
+        "width": 480,
+        "height": 380,
+        "shutdown": false,
+        "rerouteAudio": true,
+        "port": "42069"
+      },
+      {
+        "name": "Виджет: Шкала цели",
+        "id": "goal",
+        "ours": true,
+        "layer": false,
+        "url": "http://localhost:42069/goal/index.html",
+        "width": 440,
+        "height": 100,
+        "shutdown": false,
+        "rerouteAudio": false,
+        "port": "42069"
+      },
+      {
+        "name": "Виджет: Медиа Инфо",
+        "id": "media",
+        "ours": true,
+        "layer": false,
+        "url": "http://localhost:42069/media/index.html",
+        "width": 520,
+        "height": 220,
+        "shutdown": false,
+        "rerouteAudio": false,
+        "port": "42069"
+      },
+      {
+        "name": "Виджет: Соцсети",
+        "id": "socials",
+        "ours": true,
+        "layer": false,
+        "url": "http://localhost:42069/socials/index.html",
+        "width": 400,
+        "height": 120,
+        "shutdown": false,
+        "rerouteAudio": false,
+        "port": "42069"
+      },
+      {
+        "name": "Виджет: Таймер стрима (Uptime)",
+        "id": "uptime",
+        "ours": true,
+        "layer": false,
+        "url": "http://localhost:42069/uptime/index.html",
+        "width": 300,
+        "height": 100,
+        "shutdown": false,
+        "rerouteAudio": false,
+        "port": "42069"
+      },
+      {
+        "name": "Виджет: Счетчик смертей",
+        "id": "deaths",
+        "ours": true,
+        "layer": false,
+        "url": "http://localhost:42069/deaths/index.html",
+        "width": 250,
+        "height": 200,
+        "shutdown": false,
+        "rerouteAudio": true,
+        "port": "42069"
+      },
+      {
+        "name": "Виджет: Бегущая строка",
+        "id": "ticker",
+        "ours": true,
+        "layer": false,
+        "url": "http://localhost:42069/ticker/index.html",
+        "width": 860,
+        "height": 120,
+        "shutdown": false,
+        "rerouteAudio": false,
+        "port": "42069"
+      },
+      {
+        "name": "Виджет: Летящие смайлы",
+        "id": "emotes",
+        "ours": true,
+        "layer": false,
+        "url": "http://localhost:42069/emotes/index.html",
+        "width": 1920,
+        "height": 1080,
+        "shutdown": false,
+        "rerouteAudio": false,
+        "port": "42069"
+      },
+      {
+        "name": "Виджет: Неоновые частицы",
+        "id": "particles",
+        "ours": true,
+        "layer": false,
+        "url": "http://localhost:42069/particles/index.html",
+        "width": 1920,
+        "height": 1080,
+        "shutdown": false,
+        "rerouteAudio": false,
+        "port": "42069"
+      },
+      {
+        "name": "Виджет: Реклама (Shoutout)",
+        "id": "shoutout",
+        "ours": true,
+        "layer": false,
+        "url": "http://localhost:42069/shoutout/index.html",
+        "width": 1920,
+        "height": 1080,
+        "shutdown": false,
+        "rerouteAudio": true,
+        "port": "42069"
+      },
+      {
+        "name": "Виджет: Оповещения (Alerts)",
+        "id": "alerts",
+        "ours": true,
+        "layer": false,
+        "url": "http://localhost:42069/alerts/index.html",
+        "width": 1920,
+        "height": 1080,
+        "shutdown": false,
+        "rerouteAudio": true,
+        "port": "42069"
+      },
+      {
+        "name": "Виджет: Заглушка (Blur)",
+        "id": "blur",
+        "ours": true,
+        "layer": false,
+        "url": "http://localhost:42069/blur/index.html",
+        "width": 1920,
+        "height": 1080,
+        "shutdown": false,
+        "rerouteAudio": false,
+        "port": "42069"
+      },
+      {
+        "name": "Виджет: Экран Начала",
+        "id": "startscreen",
+        "ours": true,
+        "layer": false,
+        "url": "http://localhost:42069/startscreen/index.html",
+        "width": 1920,
+        "height": 1080,
+        "shutdown": false,
+        "rerouteAudio": false,
+        "port": "42069"
+      },
+      {
+        "name": "Виджет: Экран Конца",
+        "id": "endscreen",
+        "ours": true,
+        "layer": false,
+        "url": "http://localhost:42069/endscreen/index.html",
+        "width": 1920,
+        "height": 1080,
+        "shutdown": false,
+        "rerouteAudio": false,
+        "port": "42069"
+      },
+      {
+        "name": "Виджет: Фон Общения",
+        "id": "bg",
+        "ours": true,
+        "layer": false,
+        "url": "http://localhost:42069/bg/index.html",
+        "width": 1920,
+        "height": 1080,
+        "shutdown": false,
+        "rerouteAudio": false,
+        "port": "42069"
+      },
+      {
+        "name": "Виджет: Озвучка (TTS)",
+        "id": "tts",
+        "ours": true,
+        "layer": false,
+        "url": "http://localhost:42069/tts/index.html",
+        "width": 1920,
+        "height": 1080,
+        "shutdown": false,
+        "rerouteAudio": true,
+        "port": "42069"
+      }
+    ],
+    "rawErrors": []
+  },
+  "_meta": {
+    "exportedAt": 1796483363624,
+    "manifest": {
+      "ready": true,
+      "version": 2,
+      "path": "D:\\DOWNLOAD\\project\\New-vijet-launcher\\data\\pack-manifest.json",
+      "widgets": 18,
+      "scenes": 4,
+      "devices": true,
+      "error": null
+    },
+    "scenesExported": 4,
+    "scenesTotal": 7,
+    "mode": "read-only"
+  }
+}

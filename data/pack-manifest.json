@@ -1,168 +1,168 @@
 {
-  "version": 2,
-  "collection": "New Stream Pack",
-  "namespace": "Виджет: ",
-  "layerPrefix": "🧩 [Слой] ",
-  "externalPrefix": "🔗 [Внешний] ",
-  "browserCss": "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
-  "scenes": [
-    "🔴 [Сцена] Начало",
-    "🗣 [Сцена] Общение",
-    "🎮 [Сцена] Игра",
-    "👋 [Сцена] Конец"
-  ],
-  "audioScenes": {
-    "system": "⚙️ [Ядро] Звук (Система)",
-    "mic": "⚙️ [Ядро] Звук (Микрофон)"
-  },
-  "legacyAudioScene": "⚙️ [Ядро] Звуки и Системы",
-  "inputKinds": {
-    "mic": ["wasapi_input_capture", "coreaudio_input_capture", "pulse_input_capture", "alsa_input_capture"],
-    "desktop": ["wasapi_output_capture"],
-    "webcam": ["dshow_input", "av_capture"],
-    "screen": ["monitor_capture", "game_capture", "window_capture"],
-    "audioAny": ["wasapi_input_capture", "wasapi_output_capture", "coreaudio_input_capture", "pulse_input_capture", "alsa_input_capture"],
-    "videoAny": ["dshow_input", "monitor_capture", "window_capture", "game_capture"]
-  },
-  "devices": {
-    "mic": {
-      "name": "Захват входного аудиопотока",
-      "kind": "wasapi_input_capture",
-      "settings": { "device_id": "default" },
-      "volumeDb": -8.66,
-      "mute": false,
-      "filters": [
-        { "name": "Шумоподавление (Noise Suppression)", "kind": "noise_suppress_filter_v2", "enabled": true, "settings": {} },
-        { "name": "Пропускной уровень шума", "kind": "noise_gate_filter", "enabled": true, "settings": { "close_threshold": -58, "open_threshold": -50 } },
-        { "name": "Усиление (Gain)", "kind": "gain_filter", "enabled": true, "settings": {} },
-        { "name": "Расширитель (Expander)", "kind": "expander_filter", "enabled": true, "settings": { "ratio": 3.5, "threshold": -60 } },
-        { "name": "Компрессор (Compressor)", "kind": "compressor_filter", "enabled": true, "settings": { "output_gain": 30, "ratio": 10.5, "threshold": -12 } },
-        { "name": "Ограничитель (Limiter)", "kind": "limiter_filter", "enabled": true, "settings": { "threshold": 0 } },
-        { "name": "3-полосный эквалайзер (3-Band Equalizer)", "kind": "basic_eq_filter", "enabled": true, "settings": { "low": -7, "mid": 1 } },
-        { "name": "Повышающий компрессор (Upward Compressor)", "kind": "upward_compressor_filter", "enabled": true, "settings": { "ratio": 1 } }
-      ]
-    },
-    "desktop": {
-      "name": "Захват выходного аудиопотока",
-      "kind": "wasapi_output_capture",
-      "settings": { "device_id": "default" },
-      "volumeDb": -11.36,
-      "mute": false,
-      "filters": []
-    },
-    "webcam": {
-      "name": "Устройство захвата видео",
-      "kind": "dshow_input",
-      "settings": {},
-      "mirror": true,
-      "resolution": {
-        "baseline": [1280, 720],
-        "preferred": [[1280, 720], [1920, 1080], [640, 480]],
-        "pin": true
-      },
-      "fit": { "bleed": 2 }
-    },
-    "screen": {
-      "name": "Захват экрана",
-      "kind": "monitor_capture",
-      "settings": { "method": 2 },
-      "fallbackSettings": { "method": 1 }
-    },
-    "frameViewport": { "x": 60, "y": 0, "w": 1280, "h": 720, "border": 12, "radius": 24 }
-  },
-  "widgets": [
-    { "id": "frame",       "name": "Виджет: Рамка вебки",            "path": "/frame/index.html",       "width": 1400, "height": 850,  "audio": false },
-    { "id": "chat",        "name": "Виджет: Чат Twitch",             "path": "/chat/index.html",        "width": 540,  "height": 1040, "audio": false },
-    { "id": "player",      "name": "Виджет: YouTube Плеер",          "path": "/player/index.html",      "width": 480,  "height": 380,  "audio": true  },
-    { "id": "goal",        "name": "Виджет: Шкала цели",             "path": "/goal/index.html",        "width": 440,  "height": 100,  "audio": false },
-    { "id": "media",       "name": "Виджет: Медиа Инфо",             "path": "/media/index.html",       "width": 520,  "height": 220,  "audio": false },
-    { "id": "socials",     "name": "Виджет: Соцсети",                "path": "/socials/index.html",     "width": 400,  "height": 120,  "audio": false },
-    { "id": "uptime",      "name": "Виджет: Таймер стрима (Uptime)", "path": "/uptime/index.html",      "width": 300,  "height": 100,  "audio": false },
-    { "id": "deaths",      "name": "Виджет: Счетчик смертей",        "path": "/deaths/index.html",      "width": 250,  "height": 200,  "audio": true  },
-    { "id": "ticker",      "name": "Виджет: Бегущая строка",         "path": "/ticker/index.html",      "width": 860,  "height": 120,  "audio": false },
-    { "id": "emotes",      "name": "Виджет: Летящие смайлы",         "path": "/emotes/index.html",      "width": 1920, "height": 1080, "audio": false },
-    { "id": "particles",   "name": "Виджет: Неоновые частицы",       "path": "/particles/index.html",   "width": 1920, "height": 1080, "audio": false },
-    { "id": "shoutout",    "name": "Виджет: Реклама (Shoutout)",     "path": "/shoutout/index.html",    "width": 1920, "height": 1080, "audio": true  },
-    { "id": "alerts",      "name": "Виджет: Оповещения (Alerts)",    "path": "/alerts/index.html",      "width": 1920, "height": 1080, "audio": true  },
-    { "id": "blur",        "name": "Виджет: Заглушка (Blur)",        "path": "/blur/index.html",        "width": 1920, "height": 1080, "audio": false },
-    { "id": "startscreen", "name": "Виджет: Экран Начала",           "path": "/startscreen/index.html", "width": 1920, "height": 1080, "audio": false },
-    { "id": "endscreen",   "name": "Виджет: Экран Конца",            "path": "/endscreen/index.html",   "width": 1920, "height": 1080, "audio": false },
-    { "id": "bg",          "name": "Виджет: Фон Общения",            "path": "/bg/index.html",          "width": 1920, "height": 1080, "audio": false },
-    { "id": "tts",         "name": "Виджет: Озвучка (TTS)",          "path": "/tts/index.html",         "width": 1920, "height": 1080, "audio": true  }
-  ],
-  "layout": {
-    "🔴 [Сцена] Начало": [
-      { "ref": "widget:startscreen", "i": 0,  "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
-      { "ref": "widget:particles",   "i": 1,  "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
-      { "ref": "widget:uptime",      "i": 2,  "x": 606,  "y": 980, "sx": 1,    "sy": 1 },
-      { "ref": "widget:socials",     "i": 3,  "x": 0,    "y": 960, "sx": 1,    "sy": 1 },
-      { "ref": "widget:chat",        "i": 4,  "x": 1392, "y": 163, "sx": 0.92, "sy": 0.92, "ct": 80 },
-      { "ref": "widget:player",      "i": 5,  "x": 1377, "y": 112, "sx": 1.1,  "sy": 1.1 },
-      { "ref": "widget:goal",        "i": 6,  "x": 472,  "y": 0,   "sx": 1.29, "sy": 1.29 },
-      { "ref": "widget:blur",        "i": 7,  "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
-      { "ref": "widget:alerts",      "i": 8,  "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
-      { "ref": "widget:shoutout",    "i": 9,  "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
-      { "ref": "widget:emotes",      "i": 10, "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
-      { "ref": "widget:tts",         "i": 11, "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
-      { "ref": "audio:system",       "i": 12, "x": 0,    "y": 0,   "sx": 1,    "sy": 1 }
-    ],
-    "🗣 [Сцена] Общение": [
-      { "ref": "widget:bg",          "i": 0,  "x": 0,    "y": 0,   "sx": 1,      "sy": 1 },
-      { "ref": "device:webcam",      "i": 1,  "x": 1327, "y": 152, "sx": -0.982, "sy": 0.982, "ct": 7 },
-      { "ref": "widget:particles",   "i": 2,  "x": 0,    "y": 0,   "sx": 1,      "sy": 1 },
-      { "ref": "widget:blur",        "i": 3,  "x": 0,    "y": 0,   "sx": 1,      "sy": 1 },
-      { "ref": "widget:frame",       "i": 4,  "x": 0,    "y": 140, "sx": 1,      "sy": 1 },
-      { "ref": "widget:socials",     "i": 5,  "x": 0,    "y": 0,   "sx": 1,      "sy": 1 },
-      { "ref": "widget:ticker",      "i": 6,  "x": 535,  "y": 960, "sx": 1,      "sy": 1 },
-      { "ref": "widget:media",       "i": 7,  "x": 24,   "y": 856, "sx": 1.08,   "sy": 1.08 },
-      { "ref": "widget:uptime",      "i": 8,  "x": 560,  "y": 885, "sx": 1,      "sy": 1 },
-      { "ref": "widget:goal",        "i": 9,  "x": 880,  "y": 880, "sx": 1,      "sy": 1 },
-      { "ref": "widget:deaths",      "i": 10, "x": 1069, "y": 108, "sx": 1,      "sy": 1 },
-      { "ref": "widget:chat",        "i": 11, "x": 1350, "y": 0,   "sx": 1,      "sy": 1 },
-      { "ref": "widget:player",      "i": 12, "x": 1334, "y": 0,   "sx": 1.19,   "sy": 1.19 },
-      { "ref": "widget:emotes",      "i": 13, "x": 0,    "y": 0,   "sx": 1,      "sy": 1 },
-      { "ref": "widget:shoutout",    "i": 14, "x": 0,    "y": 0,   "sx": 1,      "sy": 1 },
-      { "ref": "widget:alerts",      "i": 15, "x": 0,    "y": 0,   "sx": 1,      "sy": 1 },
-      { "ref": "widget:tts",         "i": 16, "x": 0,    "y": 0,   "sx": 1,      "sy": 1 },
-      { "ref": "audio:system",       "i": 17, "x": 0,    "y": 0,   "sx": 1,      "sy": 1 },
-      { "ref": "audio:mic",          "i": 18, "x": 0,    "y": 0,   "sx": 1,      "sy": 1 }
-    ],
-    "🎮 [Сцена] Игра": [
-      { "ref": "device:screen",      "i": 0,  "x": 0,    "y": 0,    "sx": 1,      "sy": 1 },
-      { "ref": "widget:particles",   "i": 1,  "x": 0,    "y": 0,    "sx": 1,      "sy": 1 },
-      { "ref": "widget:chat",        "i": 2,  "x": 6,    "y": 296,  "sx": 0.7,    "sy": 0.7, "ct": 347 },
-      { "ref": "device:webcam",      "i": 3,  "x": 372,  "y": 163,  "sx": -0.277, "sy": 0.276, "ct": 18, "cr": 4 },
-      { "ref": "widget:blur",        "i": 4,  "x": 0,    "y": 0,    "sx": 1,      "sy": 1 },
-      { "ref": "widget:frame",       "i": 5,  "x": 0,    "y": 159,  "sx": 0.28,   "sy": 0.28 },
-      { "ref": "widget:deaths",      "i": 6,  "x": 241,  "y": 136,  "sx": 0.52,   "sy": 0.52 },
-      { "ref": "widget:media",       "i": 7,  "x": 0,    "y": 0,    "sx": 0.8,    "sy": 0.8 },
-      { "ref": "widget:socials",     "i": 8,  "x": 1600, "y": 0,    "sx": 0.8,    "sy": 0.8 },
-      { "ref": "widget:ticker",      "i": 9,  "x": 535,  "y": 960,  "sx": 1,      "sy": 1 },
-      { "ref": "widget:uptime",      "i": 10, "x": 10,   "y": 1006, "sx": 0.84,   "sy": 0.84 },
-      { "ref": "widget:goal",        "i": 11, "x": 760,  "y": -10,  "sx": 1,      "sy": 1 },
-      { "ref": "widget:player",      "i": 12, "x": 1520, "y": 750,  "sx": 0.8,    "sy": 0.8 },
-      { "ref": "widget:emotes",      "i": 13, "x": 0,    "y": 0,    "sx": 1,      "sy": 1 },
-      { "ref": "widget:shoutout",    "i": 14, "x": 0,    "y": 0,    "sx": 1,      "sy": 1 },
-      { "ref": "widget:alerts",      "i": 15, "x": 0,    "y": 0,    "sx": 1,      "sy": 1 },
-      { "ref": "widget:tts",         "i": 16, "x": 0,    "y": 0,    "sx": 1,      "sy": 1 },
-      { "ref": "audio:system",       "i": 17, "x": 0,    "y": 0,    "sx": 1,      "sy": 1 },
-      { "ref": "audio:mic",          "i": 18, "x": 0,    "y": 0,    "sx": 1,      "sy": 1 }
-    ],
-    "👋 [Сцена] Конец": [
-      { "ref": "widget:endscreen",   "i": 0,  "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
-      { "ref": "widget:particles",   "i": 1,  "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
-      { "ref": "widget:uptime",      "i": 2,  "x": 606,  "y": 980, "sx": 1,    "sy": 1 },
-      { "ref": "widget:socials",     "i": 3,  "x": 0,    "y": 960, "sx": 1,    "sy": 1 },
-      { "ref": "widget:chat",        "i": 4,  "x": 1392, "y": 163, "sx": 0.92, "sy": 0.92, "ct": 80 },
-      { "ref": "widget:player",      "i": 5,  "x": 1377, "y": 112, "sx": 1.1,  "sy": 1.1 },
-      { "ref": "widget:goal",        "i": 6,  "x": 471,  "y": 0,   "sx": 1.29, "sy": 1.29 },
-      { "ref": "widget:blur",        "i": 7,  "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
-      { "ref": "widget:alerts",      "i": 8,  "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
-      { "ref": "widget:shoutout",    "i": 9,  "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
-      { "ref": "widget:emotes",      "i": 10, "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
-      { "ref": "widget:tts",         "i": 11, "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
-      { "ref": "audio:system",       "i": 12, "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
-      { "ref": "audio:mic",          "i": 13, "x": 0,    "y": 0,   "sx": 1,    "sy": 1 }
-    ]
-  }
+"version": 2,
+"collection": "New Stream Pack",
+"namespace": "Виджет: ",
+"layerPrefix": "🧩 [Слой] ",
+"externalPrefix": "🔗 [Внешний] ",
+"browserCss": "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
+"scenes": [
+"🔴 [Сцена] Начало",
+"🗣 [Сцена] Общение",
+"🎮 [Сцена] Игра",
+"👋 [Сцена] Конец"
+],
+"audioScenes": {
+"system": "⚙️ [Ядро] Звук (Система)",
+"mic": "⚙️ [Ядро] Звук (Микрофон)"
+},
+"legacyAudioScene": "⚙️ [Ядро] Звуки и Системы",
+"inputKinds": {
+"mic": ["wasapi_input_capture", "coreaudio_input_capture", "pulse_input_capture", "alsa_input_capture"],
+"desktop": ["wasapi_output_capture"],
+"webcam": ["dshow_input", "av_capture"],
+"screen": ["monitor_capture", "game_capture", "window_capture"],
+"audioAny": ["wasapi_input_capture", "wasapi_output_capture", "coreaudio_input_capture", "pulse_input_capture", "alsa_input_capture"],
+"videoAny": ["dshow_input", "monitor_capture", "window_capture", "game_capture"]
+},
+"devices": {
+"mic": {
+"name": "Захват входного аудиопотока",
+"kind": "wasapi_input_capture",
+"settings": { "device_id": "default" },
+"volumeDb": -8.66,
+"mute": false,
+"filters": [
+{ "name": "Шумоподавление (Noise Suppression)", "kind": "noise_suppress_filter_v2", "enabled": true, "settings": {} },
+{ "name": "Пропускной уровень шума", "kind": "noise_gate_filter", "enabled": true, "settings": { "close_threshold": -58, "open_threshold": -50 } },
+{ "name": "Усиление (Gain)", "kind": "gain_filter", "enabled": true, "settings": {} },
+{ "name": "Расширитель (Expander)", "kind": "expander_filter", "enabled": true, "settings": { "ratio": 3.5, "threshold": -60 } },
+{ "name": "Компрессор (Compressor)", "kind": "compressor_filter", "enabled": true, "settings": { "output_gain": 30, "ratio": 10.5, "threshold": -12 } },
+{ "name": "Ограничитель (Limiter)", "kind": "limiter_filter", "enabled": true, "settings": { "threshold": 0 } },
+{ "name": "3-полосный эквалайзер (3-Band Equalizer)", "kind": "basic_eq_filter", "enabled": true, "settings": { "low": -7, "mid": 1 } },
+{ "name": "Повышающий компрессор (Upward Compressor)", "kind": "upward_compressor_filter", "enabled": true, "settings": { "ratio": 1 } }
+]
+},
+"desktop": {
+"name": "Захват выходного аудиопотока",
+"kind": "wasapi_output_capture",
+"settings": { "device_id": "default" },
+"volumeDb": -11.36,
+"mute": false,
+"filters": []
+},
+"webcam": {
+"name": "Устройство захвата видео",
+"kind": "dshow_input",
+"settings": {},
+"mirror": true,
+"resolution": {
+"baseline": [1280, 720],
+"preferred": [[1280, 720], [1920, 1080], [640, 480]],
+"pin": true
+},
+"fit": { "bleed": 2 }
+},
+"screen": {
+"name": "Захват экрана",
+"kind": "monitor_capture",
+"settings": { "method": 2 },
+"fallbackSettings": { "method": 1 }
+},
+"frameViewport": { "x": 60, "y": 0, "w": 1280, "h": 720, "border": 12, "radius": 24 }
+},
+"widgets": [
+{ "id": "frame",       "name": "Виджет: Рамка вебки",            "path": "/frame/index.html",       "width": 1400, "height": 850,  "audio": false },
+{ "id": "chat",        "name": "Виджет: Чат Twitch",             "path": "/chat/index.html",        "width": 540,  "height": 1040, "audio": false },
+{ "id": "player",      "name": "Виджет: YouTube Плеер",          "path": "/player/index.html",      "width": 480,  "height": 380,  "audio": true  },
+{ "id": "goal",        "name": "Виджет: Шкала цели",             "path": "/goal/index.html",        "width": 440,  "height": 100,  "audio": false },
+{ "id": "media",       "name": "Виджет: Медиа Инфо",             "path": "/media/index.html",       "width": 520,  "height": 220,  "audio": false },
+{ "id": "socials",     "name": "Виджет: Соцсети",                "path": "/socials/index.html",     "width": 400,  "height": 120,  "audio": false },
+{ "id": "uptime",      "name": "Виджет: Таймер стрима (Uptime)", "path": "/uptime/index.html",      "width": 300,  "height": 100,  "audio": false },
+{ "id": "deaths",      "name": "Виджет: Счетчик смертей",        "path": "/deaths/index.html",      "width": 250,  "height": 200,  "audio": true  },
+{ "id": "ticker",      "name": "Виджет: Бегущая строка",         "path": "/ticker/index.html",      "width": 860,  "height": 120,  "audio": false },
+{ "id": "emotes",      "name": "Виджет: Летящие смайлы",         "path": "/emotes/index.html",      "width": 1920, "height": 1080, "audio": false },
+{ "id": "particles",   "name": "Виджет: Неоновые частицы",       "path": "/particles/index.html",   "width": 1920, "height": 1080, "audio": false },
+{ "id": "shoutout",    "name": "Виджет: Реклама (Shoutout)",     "path": "/shoutout/index.html",    "width": 1920, "height": 1080, "audio": true  },
+{ "id": "alerts",      "name": "Виджет: Оповещения (Alerts)",    "path": "/alerts/index.html",      "width": 1920, "height": 1080, "audio": true  },
+{ "id": "blur",        "name": "Виджет: Заглушка (Blur)",        "path": "/blur/index.html",        "width": 1920, "height": 1080, "audio": false },
+{ "id": "startscreen", "name": "Виджет: Экран Начала",           "path": "/startscreen/index.html", "width": 1920, "height": 1080, "audio": false },
+{ "id": "endscreen",   "name": "Виджет: Экран Конца",            "path": "/endscreen/index.html",   "width": 1920, "height": 1080, "audio": false },
+{ "id": "bg",          "name": "Виджет: Фон Общения",            "path": "/bg/index.html",          "width": 1920, "height": 1080, "audio": false },
+{ "id": "tts",         "name": "Виджет: Озвучка (TTS)",          "path": "/tts/index.html",         "width": 1920, "height": 1080, "audio": true  }
+],
+"layout": {
+"🔴 [Сцена] Начало": [
+{ "ref": "widget:startscreen", "i": 0,  "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
+{ "ref": "widget:particles",   "i": 1,  "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
+{ "ref": "widget:uptime",      "i": 2,  "x": 606,  "y": 980, "sx": 1,    "sy": 1 },
+{ "ref": "widget:socials",     "i": 3,  "x": 0,    "y": 960, "sx": 1,    "sy": 1 },
+{ "ref": "widget:chat",        "i": 4,  "x": 1392, "y": 163, "sx": 0.92, "sy": 0.92, "ct": 80 },
+{ "ref": "widget:player",      "i": 5,  "x": 1377, "y": 112, "sx": 1.1,  "sy": 1.1 },
+{ "ref": "widget:goal",        "i": 6,  "x": 472,  "y": 0,   "sx": 1.29, "sy": 1.29 },
+{ "ref": "widget:blur",        "i": 7,  "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
+{ "ref": "widget:alerts",      "i": 8,  "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
+{ "ref": "widget:shoutout",    "i": 9,  "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
+{ "ref": "widget:emotes",      "i": 10, "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
+{ "ref": "widget:tts",         "i": 11, "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
+{ "ref": "audio:system",       "i": 12, "x": 0,    "y": 0,   "sx": 1,    "sy": 1 }
+],
+"🗣 [Сцена] Общение": [
+{ "ref": "widget:bg",          "i": 0,  "x": 0,    "y": 0,   "sx": 1,      "sy": 1 },
+{ "ref": "device:webcam",      "i": 1,  "x": 1327, "y": 152, "sx": -0.982, "sy": 0.982, "ct": 7 },
+{ "ref": "widget:particles",   "i": 2,  "x": 0,    "y": 0,   "sx": 1,      "sy": 1 },
+{ "ref": "widget:blur",        "i": 3,  "x": 0,    "y": 0,   "sx": 1,      "sy": 1 },
+{ "ref": "widget:frame",       "i": 4,  "x": 0,    "y": 140, "sx": 1,      "sy": 1 },
+{ "ref": "widget:socials",     "i": 5,  "x": 0,    "y": 0,   "sx": 1,      "sy": 1 },
+{ "ref": "widget:ticker",      "i": 6,  "x": 520,  "y": 960, "sx": 0.965,  "sy": 0.967 },
+{ "ref": "widget:media",       "i": 7,  "x": 24,   "y": 856, "sx": 1.08,   "sy": 1.08 },
+{ "ref": "widget:uptime",      "i": 8,  "x": 560,  "y": 880, "sx": 1,      "sy": 1 },
+{ "ref": "widget:goal",        "i": 9,  "x": 880,  "y": 880, "sx": 1,      "sy": 1 },
+{ "ref": "widget:deaths",      "i": 10, "x": 1069, "y": 108, "sx": 1,      "sy": 1 },
+{ "ref": "widget:chat",        "i": 11, "x": 1371, "y": 41,  "sx": 0.961,  "sy": 0.961 },
+{ "ref": "widget:player",      "i": 12, "x": 1371, "y": 0,   "sx": 1.081,  "sy": 1.081 },
+{ "ref": "widget:emotes",      "i": 13, "x": 0,    "y": 0,   "sx": 1,      "sy": 1 },
+{ "ref": "widget:shoutout",    "i": 14, "x": 0,    "y": 0,   "sx": 1,      "sy": 1 },
+{ "ref": "widget:alerts",      "i": 15, "x": 0,    "y": 0,   "sx": 1,      "sy": 1 },
+{ "ref": "widget:tts",         "i": 16, "x": 0,    "y": 0,   "sx": 1,      "sy": 1 },
+{ "ref": "audio:system",       "i": 17, "x": 0,    "y": 0,   "sx": 1,      "sy": 1 },
+{ "ref": "audio:mic",          "i": 18, "x": 0,    "y": 0,   "sx": 1,      "sy": 1 }
+],
+"🎮 [Сцена] Игра": [
+{ "ref": "device:screen",      "i": 0,  "x": 0,    "y": 0,    "sx": 1,      "sy": 1 },
+{ "ref": "widget:particles",   "i": 1,  "x": 0,    "y": 0,    "sx": 1,      "sy": 1 },
+{ "ref": "widget:chat",        "i": 2,  "x": 6,    "y": 296,  "sx": 0.7,    "sy": 0.7, "ct": 347 },
+{ "ref": "device:webcam",      "i": 3,  "x": 372,  "y": 163,  "sx": -0.277, "sy": 0.276, "ct": 18, "cr": 4 },
+{ "ref": "widget:blur",        "i": 4,  "x": 0,    "y": 0,    "sx": 1,      "sy": 1 },
+{ "ref": "widget:frame",       "i": 5,  "x": 0,    "y": 159,  "sx": 0.28,   "sy": 0.28 },
+{ "ref": "widget:deaths",      "i": 6,  "x": 241,  "y": 136,  "sx": 0.52,   "sy": 0.52 },
+{ "ref": "widget:media",       "i": 7,  "x": 0,    "y": 0,    "sx": 0.8,    "sy": 0.8 },
+{ "ref": "widget:socials",     "i": 8,  "x": 1600, "y": 0,    "sx": 0.8,    "sy": 0.8 },
+{ "ref": "widget:ticker",      "i": 9,  "x": 535,  "y": 960,  "sx": 1,      "sy": 1 },
+{ "ref": "widget:uptime",      "i": 10, "x": 10,   "y": 1006, "sx": 0.84,   "sy": 0.84 },
+{ "ref": "widget:goal",        "i": 11, "x": 760,  "y": -10,  "sx": 1,      "sy": 1 },
+{ "ref": "widget:player",      "i": 12, "x": 1520, "y": 750,  "sx": 0.8,    "sy": 0.8 },
+{ "ref": "widget:emotes",      "i": 13, "x": 0,    "y": 0,    "sx": 1,      "sy": 1 },
+{ "ref": "widget:shoutout",    "i": 14, "x": 0,    "y": 0,    "sx": 1,      "sy": 1 },
+{ "ref": "widget:alerts",      "i": 15, "x": 0,    "y": 0,    "sx": 1,      "sy": 1 },
+{ "ref": "widget:tts",         "i": 16, "x": 0,    "y": 0,    "sx": 1,      "sy": 1 },
+{ "ref": "audio:system",       "i": 17, "x": 0,    "y": 0,    "sx": 1,      "sy": 1 },
+{ "ref": "audio:mic",          "i": 18, "x": 0,    "y": 0,    "sx": 1,      "sy": 1 }
+],
+"👋 [Сцена] Конец": [
+{ "ref": "widget:endscreen",   "i": 0,  "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
+{ "ref": "widget:particles",   "i": 1,  "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
+{ "ref": "widget:uptime",      "i": 2,  "x": 606,  "y": 980, "sx": 1,    "sy": 1 },
+{ "ref": "widget:socials",     "i": 3,  "x": 0,    "y": 960, "sx": 1,    "sy": 1 },
+{ "ref": "widget:chat",        "i": 4,  "x": 1392, "y": 163, "sx": 0.92, "sy": 0.92, "ct": 80 },
+{ "ref": "widget:player",      "i": 5,  "x": 1377, "y": 112, "sx": 1.1,  "sy": 1.1 },
+{ "ref": "widget:goal",        "i": 6,  "x": 471,  "y": 0,   "sx": 1.29, "sy": 1.29 },
+{ "ref": "widget:blur",        "i": 7,  "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
+{ "ref": "widget:alerts",      "i": 8,  "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
+{ "ref": "widget:shoutout",    "i": 9,  "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
+{ "ref": "widget:emotes",      "i": 10, "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
+{ "ref": "widget:tts",         "i": 11, "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
+{ "ref": "audio:system",       "i": 12, "x": 0,    "y": 0,   "sx": 1,    "sy": 1 },
+{ "ref": "audio:mic",          "i": 13, "x": 0,    "y": 0,   "sx": 1,    "sy": 1 }
+]
+}
 }
