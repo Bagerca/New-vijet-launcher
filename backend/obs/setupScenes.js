@@ -1,16 +1,21 @@
-/* ФАЙЛ: backend/obs/setupScenes.js — v5 (RECONCILE + размещение по раскладке)
+/* ФАЙЛ: backend/obs/setupScenes.js — v6.1 (геометрия вебки от фактического разрешения)
 * Авто-настройка OBS: идемпотентная сверка с манифестом.
 *
-* ГЛАВНОЕ ИСПРАВЛЕНИЕ v5:
-*  CreateInput в OBS не просто создаёт источник — он СРАЗУ добавляет элемент
-*  на переданную сцену. Раньше всем 18 виджетам передавался PACK_SCENES[0],
-*  поэтому каждый источник рождался на «Начале». Раскладка позиционировала
-*  только предусмотренные там 12, а остальные (endscreen, frame, media,
-*  deaths, ticker, bg) оставались сверху с масштабом 1 — полноэкранный
-*  «Экран Конца» накрывал всю сценой. Теперь источник создаётся на ПЕРВОЙ
-*  сцене своей раскладки, а лишние наши элементы снимаются со сцены.
+* НОВОЕ В v6.1:
+*  hardware.ensureDevices() возвращает webcamSize = ФАКТИЧЕСКОЕ разрешение
+*  источника (sourceWidth/sourceHeight из OBS), а не запрошенное пиннингом.
+*  Трансформ вебки считается от него: совпал с baseline → золотые строки,
+*  иначе cover-fit. Камера, не принявшая 720p (4:3 и т.п.), больше не торчит
+*  из рамки — кроп и масштаб подгоняются под реальные пиксели.
 *
-* ПРИНЦИПЫ (сохранены):
+* СОХРАНЕНО ИЗ v6:
+*  • detectHardware переехал в backend/obs/hardware.js. После создания сцен
+*    вызывается hardware.ensureDevices(): устройства стримера ПОДХВАТЫВАЮТСЯ
+*    или СОЗДАЮТСЯ (микро, звук системы, вебка, захват экрана), микро получает
+*    цепочку фильтров и громкости из манифеста.
+*  • report.devices + report.webcamFit для журнала и отчёта.
+*
+* ПРИНЦИПЫ (сохранены из v5):
 *  1. Лаунчер владеет ТОЛЬКО namespace «Виджет: *» и служебными звук-сценами.
 *     Чужие источники (камеры, захваты, картинки, группы) НЕ удаляются никогда.
 *     RemoveInput не вызывается вообще — источники остаются в OBS.
@@ -21,6 +26,7 @@
 */
 const { obs, delay, connectObs, safeDisconnect } = require('./connection');
 const layout = require('./layout');
+const hardware = require('./hardware');
 const {
   listItems, ensureItem, applyTransform, setEnabledIfNeeded,
   orderItems, enforceSingleItem, removeIfPresent
@@ -28,10 +34,9 @@ const {
 const externalSources = require('../externalSources');
 const { applyExternalSources } = require('./applyExternal');
 const { ensureSplitInside, isLayerName } = require('./composite');
-
 const {
   COLLECTION_NAME, SYS_AUDIO_SCENE, MIC_AUDIO_SCENE, LEGACY_AUDIO_SCENE,
-  PACK_SCENES, BROWSER_CSS, WIDGET_BY_ID, INPUT_KINDS
+  PACK_SCENES, BROWSER_CSS, WIDGET_BY_ID
 } = layout;
 
 /** Сцены, на которых виджет реально стоит по раскладке пака (порядок PACK_SCENES сохранён). */
@@ -43,19 +48,6 @@ function layoutScenesFor(id) {
     if (rows.some(r => String((r && r.ref) || '') === ref)) out.push(scene);
   }
   return out;
-}
-
-/** Собирает ВСЕ устройства каждого типа, а не только первое. */
-function detectHardware(inputs) {
-  const found = { mics: [], desktops: [], webcams: [], screens: [] };
-  for (const input of inputs || []) {
-    const kind = input.unversionedInputKind || input.inputKind;
-    if (INPUT_KINDS.mic.includes(kind)) found.mics.push(input.inputName);
-    if (INPUT_KINDS.desktop.includes(kind)) found.desktops.push(input.inputName);
-    if (INPUT_KINDS.webcam.includes(kind)) found.webcams.push(input.inputName);
-    if (INPUT_KINDS.screen.includes(kind)) found.screens.push(input.inputName);
-  }
-  return found;
 }
 
 /** Страховка: убираем слои, оставшиеся без файла раскладки. Это наш namespace. */
@@ -75,12 +67,10 @@ async function removeOrphanLayers(sendLog) {
 
 /**
 * Сверка одного браузер-источника. Меняем только то, что отличается.
-* Новый источник создаётся на первой сцене СВОЕЙ раскладки — иначе OBS
-* положит его на чужую сцену, где раскладка его не позиционирует.
+* Новый источник создаётся на первой сцене СВОЕЙ раскладки.
 */
 async function reconcileInput(widget, port, existingNames, report, sceneNames) {
   const desiredUrl = layout.browserUrl(widget.id, port);
-
   if (!existingNames.has(widget.name)) {
     const own = layoutScenesFor(widget.id);
     const hostScene = own.find(s => sceneNames.includes(s)) || own[0] || PACK_SCENES[0];
@@ -103,7 +93,6 @@ async function reconcileInput(widget, port, existingNames, report, sceneNames) {
     if (!own.length) report.noLayout.push(widget.id);
     return;
   }
-
   let current = {};
   try {
     current = (await obs.call('GetInputSettings', { inputName: widget.name })).inputSettings || {};
@@ -112,7 +101,6 @@ async function reconcileInput(widget, port, existingNames, report, sceneNames) {
     report.skipped.push(widget.id);
     return;
   }
-
   const patch = {};
   if (!layout.sameWidgetUrl(current.url, port, widget.id)) patch.url = desiredUrl;
   if (Number(current.width) !== widget.w) patch.width = widget.w;
@@ -120,10 +108,8 @@ async function reconcileInput(widget, port, existingNames, report, sceneNames) {
   if (current.shutdown !== false) patch.shutdown = false;
   if (Boolean(current.reroute_audio) !== widget.audio) patch.reroute_audio = widget.audio;
   if (typeof current.css !== 'string' || !current.css.trim()) patch.css = BROWSER_CSS;
-
   const keys = Object.keys(patch);
   if (keys.length === 0) { report.unchanged.push(widget.id); return; }
-
   await obs.call('SetInputSettings', { inputName: widget.name, inputSettings: patch, overlay: true });
   report.updated.push({ id: widget.id, keys });
   console.log(`[OBS] «${widget.name}» обновлён: ${keys.join(', ')}`);
@@ -138,7 +124,6 @@ async function pruneOffLayout(sceneName, desired, report) {
   let items = [];
   try { items = await listItems(sceneName); }
   catch (e) { console.warn(`[OBS] «${sceneName}»: список элементов не прочитан:`, e.message); return 0; }
-
   const keep = new Set(desired);
   let removed = 0;
   for (const item of items) {
@@ -162,17 +147,15 @@ async function setupScenes(sendLog, portHttp, opts = {}) {
   const prune = opts.pruneOffLayout !== false;
   const report = {
     created: [], createdOn: {}, noLayout: [], updated: [], unchanged: [], skipped: [],
-    scenes: [], ordered: 0, foreign: {}, enabled: 0, transforms: 0, pruned: []
+    scenes: [], ordered: 0, foreign: {}, enabled: 0, transforms: 0, pruned: [],
+    devices: null, webcamFit: 0
   };
-
   if (!layout.isReady()) {
     const st = layout.getStatus();
     sendLog(`Авто-настройка отменена: манифест раскладки недоступен (${st.error}). Ничего не изменено.`, 'error');
     return report;
   }
-
   const port = Number(portHttp) || 42069;
-
   try {
     let previousSceneName = null;
     try {
@@ -201,17 +184,9 @@ async function setupScenes(sendLog, portHttp, opts = {}) {
     } catch (e) {
       sendLog(`Слои не удалось разобрать автоматически: ${e.message}. Продолжаю осторожно.`, 'warn');
     }
-
     await removeOrphanLayers(sendLog);
 
-    sendLog('Поиск оборудования стримера...', 'info');
     const { inputs } = await obs.call('GetInputList');
-    const hw = detectHardware(inputs);
-    if (hw.mics.length) sendLog(`✅ Микрофонов найдено: ${hw.mics.length} (${hw.mics[0]})`, 'success');
-    if (hw.webcams.length) sendLog(`✅ Камер найдено: ${hw.webcams.length} (${hw.webcams[0]})`, 'success');
-    if (!hw.webcams.length && !hw.screens.length) {
-      sendLog('Камера и захват экрана не найдены — их слои пропущены. Добавьте устройства в OBS и запустите настройку снова.', 'warn');
-    }
 
     const { scenes } = await obs.call('GetSceneList');
     const sceneNames = (scenes || []).map(s => s.sceneName);
@@ -223,8 +198,20 @@ async function setupScenes(sendLog, portHttp, opts = {}) {
       }
     }
 
-    if (hw.desktops[0]) await enforceSingleItem(SYS_AUDIO_SCENE, hw.desktops[0]);
-    if (hw.mics[0]) await enforceSingleItem(MIC_AUDIO_SCENE, hw.mics[0]);
+    /* ---------- 0. Железо стримера: adopt-or-create + фильтры + разрешение ---------- */
+    sendLog('Проверяю и настраиваю оборудование стримера (микро, звук, вебка, экран)...', 'info');
+    const hwRes = await hardware.ensureDevices(sendLog);
+    report.devices = hwRes.report;
+    // webcamSize здесь — ФАКТИЧЕСКОЕ разрешение источника (см. hardware v1.1).
+    const webcamSize = hwRes.webcamSize;
+    if (hwRes.ctx.desktop) await enforceSingleItem(SYS_AUDIO_SCENE, hwRes.ctx.desktop);
+    if (hwRes.ctx.mic) await enforceSingleItem(MIC_AUDIO_SCENE, hwRes.ctx.mic);
+    if (!hwRes.ctx.webcam && !hwRes.ctx.screen) {
+      sendLog('Камера и захват экрана недоступны — их слои пропущены. Подключите устройства и запустите настройку снова.', 'warn');
+    }
+    if (webcamSize) {
+      console.log(`[OBS] Вебка для геометрии (фактическое разрешение): ${webcamSize.width}×${webcamSize.height}`);
+    }
 
     /* ---------- 1. Источники виджетов ---------- */
     const existingNames = new Set((inputs || []).map(i => i.inputName));
@@ -244,8 +231,8 @@ async function setupScenes(sendLog, portHttp, opts = {}) {
 
     /* ---------- 2. Элементы сцен ---------- */
     const ctx = {
-      webcam: hw.webcams[0] || null,
-      screen: hw.screens[0] || null,
+      webcam: hwRes.ctx.webcam,
+      screen: hwRes.ctx.screen,
       sysAudio: SYS_AUDIO_SCENE,
       micAudio: MIC_AUDIO_SCENE
     };
@@ -256,7 +243,6 @@ async function setupScenes(sendLog, portHttp, opts = {}) {
       if (!sceneNames.includes(sceneName)) continue;
       try {
         if (LEGACY_AUDIO_SCENE) await removeIfPresent(sceneName, LEGACY_AUDIO_SCENE);
-
         const rows = layout.SCENE_LAYOUT[sceneName] || [];
         const desired = [];
         const byName = new Map();
@@ -267,36 +253,46 @@ async function setupScenes(sendLog, portHttp, opts = {}) {
           desired.push(name);
           byName.set(name, row);
         }
-
         for (const name of desired) {
           try { await ensureItem(sceneName, name); }
           catch (e) { console.warn(`[OBS] ${sceneName} / ${name}:`, e.message); }
         }
-
         // Лишние наши элементы снимаем ДО расстановки: иначе они держат верхние слои.
         if (prune) await pruneOffLayout(sceneName, desired, report);
-
         const items = await listItems(sceneName);
         for (const name of desired) {
           const item = items.find(i => i.sourceName === name);
           if (!item) continue;
           const row = byName.get(name);
           try {
-            const changed = await applyTransform(sceneName, item.sceneItemId, {
+            let tr = {
               positionX: row.x, positionY: row.y, scaleX: row.sx, scaleY: row.sy,
               cropTop: row.crop.top, cropBottom: row.crop.bottom,
               cropLeft: row.crop.left, cropRight: row.crop.right
-            });
+            };
+            // Вебка: фактический размер == baseline → золотая строка; иначе cover-fit.
+            if (row.ref === 'device:webcam' && webcamSize) {
+              const fit = hardware.webcamRowTransform(sceneName, row, webcamSize);
+              tr = {
+                positionX: fit.positionX, positionY: fit.positionY,
+                scaleX: fit.scaleX, scaleY: fit.scaleY,
+                cropTop: fit.cropTop, cropBottom: fit.cropBottom,
+                cropLeft: fit.cropLeft, cropRight: fit.cropRight
+              };
+              if (fit.computed) {
+                report.webcamFit++;
+                console.log(`[OBS] «${sceneName}»: вебка ${webcamSize.width}×${webcamSize.height} вписана в рамку (кроп T${fit.cropTop}/B${fit.cropBottom}/L${fit.cropLeft}/R${fit.cropRight}, scale ${fit.scaleX})`);
+              }
+            }
+            const changed = await applyTransform(sceneName, item.sceneItemId, tr);
             if (changed) report.transforms++;
             if (await setEnabledIfNeeded(sceneName, item.sceneItemId, true, item.sceneItemEnabled)) report.enabled++;
           } catch (e) {
             console.warn(`[OBS] Трансформ ${sceneName} / ${name}:`, e.message);
           }
         }
-
         report.ordered += await orderItems(sceneName, desired);
         report.scenes.push(sceneName);
-
         // Чужие источники только РЕГИСТРИРУЕМ. Удаление запрещено архитектурно.
         const after = await listItems(sceneName);
         const foreign = [...new Set(after
@@ -306,7 +302,7 @@ async function setupScenes(sendLog, portHttp, opts = {}) {
             && !externalSources.isExternalName(n, extPrefix)))];
         if (foreign.length) report.foreign[sceneName] = foreign;
       } catch (e) {
-        console.error(`[OBS] Сцена «${sceneName}» не сведена:`, e.message);
+        console.error(`[OBS] Сцена «${sceneName}» не сведена:`, e);
       }
     }
 
@@ -334,29 +330,47 @@ async function setupScenes(sendLog, portHttp, opts = {}) {
       console.warn('[OBS] Сцену стримера не удалось вернуть:', e.message);
     }
 
+    /* ---------- 4. Отчёт ---------- */
+    const d = report.devices;
+    const devicesChanged = Boolean(d && (
+      d.created.length || d.filters.created || d.filters.updated || d.filters.reordered
+      || d.volume.length || d.unmuted.length || (d.resolution && d.resolution.changed)
+    ));
+    if (d) {
+      const parts = [];
+      if (d.created.length) parts.push(`создано ${d.created.map(x => x.key).join(', ')}`);
+      if (d.adopted.length) parts.push(`подхвачено ${d.adopted.length}`);
+      if (d.filters.created || d.filters.updated) parts.push(`фильтры +${d.filters.created}/~${d.filters.updated}`);
+      if (d.skipped.length) parts.push(`пропущено ${d.skipped.map(x => x.key).join(', ')}`);
+      if (parts.length) sendLog(`Оборудование стримера: ${parts.join(' · ')}.`, d.skipped.length ? 'warn' : 'success');
+      d.filters.skipped.forEach(f => sendLog(`Фильтр пропущен: ${f} (старый OBS или конфликт типа).`, 'warn'));
+      if (d.resolution && d.resolution.actual
+        && (d.resolution.actual.width !== d.resolution.width || d.resolution.actual.height !== d.resolution.height)) {
+        sendLog(`Камера отдаёт ${d.resolution.actual.width}×${d.resolution.actual.height} вместо запрошенных ${d.resolution.width}×${d.resolution.height} — раскладка подстроена под факт.`, 'warn');
+      }
+    }
+    if (report.webcamFit > 0) {
+      sendLog(`Вебка вписана в рамку по фактическому разрешению на ${report.webcamFit} сцене(ах) — углы скрыты под бортиком.`, 'success');
+    }
     const foreignTotal = Object.values(report.foreign).reduce((s, a) => s + a.length, 0);
     if (foreignTotal > 0) {
       sendLog(`Сторонних источников сохранено: ${foreignTotal}. Лаунчер их не трогает — раскладка стримера цела.`, 'info');
     }
-
     const prunedTotal = report.pruned.reduce((s, p) => s + p.count, 0);
     if (prunedTotal > 0) {
       sendLog(`Снято лишних элементов вне раскладки: ${prunedTotal} (${report.pruned.map(p => `${p.scene} — ${p.count}`).join('; ')}). Сами источники не удалены.`, 'info');
     }
-
     if (report.transforms === 0 && report.ordered === 0 && report.created.length === 0
-      && report.updated.length === 0 && prunedTotal === 0) {
+      && report.updated.length === 0 && prunedTotal === 0 && !devicesChanged) {
       sendLog('✅ Раскладка уже соответствует паку — изменений не потребовалось.', 'success');
     } else {
       sendLog(`✅ Сверка завершена: сцен ${report.scenes.length}, трансформов ${report.transforms}, порядок ${report.ordered}, включено ${report.enabled}, снято лишних ${prunedTotal}.`, 'success');
     }
-
     await applyExternalSources(sendLog);
   } catch (error) {
     console.error('[OBS] Ошибка настройки сцен:', error);
     sendLog(`Ошибка настройки сцен: ${error.message}`, 'error');
   }
-
   return report;
 }
 

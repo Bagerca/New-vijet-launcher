@@ -1,18 +1,20 @@
-/* ФАЙЛ: backend/obs/layout.js — v5
- * АДАПТЕР МАНИФЕСТА РАСКЛАДКИ. Единственный источник правды — data/pack-manifest.json.
- *
- * Зачем: раньше имена источников, URL, размеры и z-порядок жили в двух местах
- * (layout.js и sceneManager.js) и неизбежно расходились. Теперь всё в JSON,
- * а этот модуль только читает его, валидирует и отдаёт производные структуры.
- *
- * ГЛАВНЫЙ ИНВАРИАНТ: если манифест не загрузился — модуль отдаёт пустые структуры
- * и isReady() === false. Авто-настройка и «починка источника» в этом случае
- * ОТКАЗЫВАЮТСЯ работать, а не действуют наугад. Ничего не удаляется.
- *
- * Совместимость: PACK_SCENES, BROWSER_CSS, WIDGETS, INPUT_KINDS, *_AUDIO_SCENE
- * сохранены — их читают composite.js, exportLayout.js и setupScenes.js.
- */
-
+/* ФАЙЛ: backend/obs/layout.js — v6
+* АДАПТЕР МАНИФЕСТА РАСКЛАДКИ. Единственный источник правды — data/pack-manifest.json.
+*
+* НОВОЕ В v6:
+*  • Секция devices: спецификация железа стримера (имена, kinds, фильтры микро,
+*    громкости, разрешение вебки, метод захвата экрана) + viewport рамки.
+*    Читается модулем backend/obs/hardware.js. Секция ОПЦИОНАЛЬНА: старый манифест
+*    без devices продолжает работать (DEVICES === null, провижининг отключён).
+*  • device-строки раскладки — золотой эталон живой раскладки стримера;
+*    для вебки при НЕбазовом разрешении трансформ пересчитывает hardware.js.
+*
+* ГЛАВНЫЙ ИНВАРИАНТ сохранён: если манифест не загрузился — пустые структуры
+* и isReady() === false. Авто-настройка и «починка» отказываются работать.
+*
+* Совместимость: PACK_SCENES, BROWSER_CSS, WIDGETS, INPUT_KINDS, *_AUDIO_SCENE
+* сохранены — их читают composite.js, exportLayout.js, setupScenes.js, sceneManager.js.
+*/
 const fs = require('fs');
 const path = require('path');
 
@@ -24,6 +26,19 @@ let LOAD_ERROR = null;
 function num(value, fallback) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
+}
+
+function isObj(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** [w, h] → { width, height } | null. Только положительные целые. */
+function resPair(raw) {
+  if (!Array.isArray(raw) || raw.length < 2) return null;
+  const w = Math.round(num(raw[0], 0));
+  const h = Math.round(num(raw[1], 0));
+  if (w <= 0 || h <= 0) return null;
+  return { width: w, height: h };
 }
 
 function validate(raw) {
@@ -38,6 +53,77 @@ function validate(raw) {
   return raw;
 }
 
+/** Нормализация одной записи devices. Невалидная запись → null (мягкая деградация). */
+function normalizeDevice(raw, key) {
+  if (!isObj(raw) || !raw.name || !raw.kind) return null;
+  const filters = Array.isArray(raw.filters)
+    ? raw.filters
+      .filter(f => isObj(f) && f.name && f.kind)
+      .map(f => ({
+        name: String(f.name),
+        kind: String(f.kind),
+        enabled: f.enabled !== false,
+        settings: isObj(f.settings) ? f.settings : {}
+      }))
+    : [];
+  const out = {
+    key,
+    name: String(raw.name),
+    kind: String(raw.kind),
+    settings: isObj(raw.settings) ? raw.settings : {},
+    fallbackSettings: isObj(raw.fallbackSettings) ? raw.fallbackSettings : null,
+    volumeDb: Number.isFinite(Number(raw.volumeDb)) ? Number(raw.volumeDb) : null,
+    mute: raw.mute === true,
+    mirror: raw.mirror === true,
+    filters
+  };
+  if (key === 'webcam') {
+    const r = isObj(raw.resolution) ? raw.resolution : {};
+    const baseline = resPair(r.baseline) || { width: 1280, height: 720 };
+    const preferred = Array.isArray(r.preferred) ? r.preferred.map(resPair).filter(Boolean) : [];
+    out.resolution = {
+      baseline,
+      preferred: preferred.length ? preferred : [baseline],
+      pin: r.pin !== false
+    };
+    out.fit = { bleed: Math.max(0, num(isObj(raw.fit) ? raw.fit.bleed : 2, 2)) };
+  }
+  return out;
+}
+
+/** Секция devices целиком. Нет секции → null (режим совместимости со старым паком). */
+function normalizeDevices(raw) {
+  if (!isObj(raw)) return null;
+  const out = {
+    mic: normalizeDevice(raw.mic, 'mic'),
+    desktop: normalizeDevice(raw.desktop, 'desktop'),
+    webcam: normalizeDevice(raw.webcam, 'webcam'),
+    screen: normalizeDevice(raw.screen, 'screen'),
+    frameViewport: null
+  };
+  const vp = raw.frameViewport;
+  if (isObj(vp)) {
+    const w = num(vp.w, 0);
+    const h = num(vp.h, 0);
+    if (w > 0 && h > 0) {
+      out.frameViewport = {
+        x: num(vp.x, 0),
+        y: num(vp.y, 0),
+        w,
+        h,
+        border: Math.max(0, num(vp.border, 0)),
+        radius: Math.max(0, num(vp.radius, 0))
+      };
+    } else {
+      console.warn('[Layout] devices.frameViewport невалиден (w/h) — геометрия вебки по золотым строкам');
+    }
+  }
+  for (const key of ['mic', 'desktop', 'webcam', 'screen']) {
+    if (raw[key] && !out[key]) console.warn(`[Layout] devices.${key} невалиден — устройство пропущено`);
+  }
+  return out;
+}
+
 try {
   const text = fs.readFileSync(MANIFEST_PATH, 'utf-8').replace(/^\uFEFF/, '');
   M = validate(JSON.parse(text));
@@ -50,7 +136,6 @@ try {
 }
 
 /* ---------------------------------------------------------- производные */
-
 const COLLECTION_NAME = M ? String(M.collection || 'New Stream Pack') : 'New Stream Pack';
 const PACK_SCENES = M ? M.scenes.slice() : [];
 const SYS_AUDIO_SCENE = M ? M.audioScenes.system : '';
@@ -62,14 +147,23 @@ const LAYER_PREFIX = M ? String(M.layerPrefix || '🧩 [Слой] ') : '🧩 [С
 const EXTERNAL_PREFIX = M ? String(M.externalPrefix || '🔗 [Внешний] ') : '🔗 [Внешний] ';
 const INPUT_KINDS = M ? M.inputKinds : { mic: [], desktop: [], webcam: [], screen: [], audioAny: [], videoAny: [] };
 
+const DEVICES = M ? normalizeDevices(M.devices) : null;
+const FRAME_VIEWPORT = DEVICES ? DEVICES.frameViewport : null;
+if (M && !DEVICES) {
+  console.log('[Layout] Секция devices отсутствует — провижининг оборудования отключён (режим совместимости)');
+}
+if (DEVICES) {
+  const present = ['mic', 'desktop', 'webcam', 'screen'].filter(k => DEVICES[k]);
+  console.log(`[Layout] Devices: ${present.join(', ')}; viewport рамки ${FRAME_VIEWPORT ? `${FRAME_VIEWPORT.w}×${FRAME_VIEWPORT.h} @(${FRAME_VIEWPORT.x},${FRAME_VIEWPORT.y}) борт ${FRAME_VIEWPORT.border}` : 'НЕ ЗАДАН'}`);
+}
+
 /** Совместимость: имя источника → { url, w, h }. Плюс id и audio для новых потребителей. */
 const WIDGETS = {};
 /** id → полная запись манифеста. */
 const WIDGET_BY_ID = {};
 /** имя источника → id. */
 const ID_BY_NAME = {};
-
-/** Нормализованная раскладка: сцена → упорядоченный массивentries. */
+/** Нормализованная раскладка: сцена → упорядоченный массив entries. */
 const SCENE_LAYOUT = {};
 
 if (M) {
@@ -86,7 +180,6 @@ if (M) {
     WIDGET_BY_ID[entry.id] = entry;
     ID_BY_NAME[entry.name] = entry.id;
   }
-
   for (const scene of PACK_SCENES) {
     const rows = Array.isArray(M.layout[scene]) ? M.layout[scene] : [];
     SCENE_LAYOUT[scene] = rows
@@ -109,7 +202,6 @@ if (M) {
 }
 
 /* -------------------------------------------------------------- функции */
-
 function isReady() { return Boolean(M); }
 
 function getStatus() {
@@ -119,6 +211,7 @@ function getStatus() {
     path: MANIFEST_PATH,
     widgets: Object.keys(WIDGET_BY_ID).length,
     scenes: PACK_SCENES.length,
+    devices: Boolean(DEVICES),
     error: LOAD_ERROR
   };
 }
@@ -136,9 +229,9 @@ function isWidgetName(name) {
 function isLayerName(name) { return String(name || '').startsWith(LAYER_PREFIX); }
 
 /**
- * URL браузер-источника. nocache НЕ добавляется по умолчанию:
- * повторная авто-настройка не должна перезагружать все страницы разом.
- */
+* URL браузер-источника. nocache НЕ добавляется по умолчанию:
+* повторная авто-настройка не должна перезагружать все страницы разом.
+*/
 function browserUrl(id, port, stamp) {
   const w = widgetById(id);
   if (!w) return '';
@@ -147,10 +240,9 @@ function browserUrl(id, port, stamp) {
 }
 
 /**
- * Опознаёт «наш» URL: порт совпадает, путь ведёт к известному виджету.
- * Принимает и /<id>/index.html, и /widgets/<id>/index.html — после переноса
- * обёртки пути могли измениться, и старые источники не должны становиться «чужими».
- */
+* Опознаёт «наш» URL: порт совпадает, путь ведёт к известному виджету.
+* Принимает и /<id>/index.html, и /widgets/<id>/index.html.
+*/
 function parseWidgetUrl(urlStr, port) {
   try {
     const u = new URL(String(urlStr || ''));
@@ -171,9 +263,9 @@ function sameWidgetUrl(urlStr, port, id) {
 }
 
 /**
- * Ссылка раскладки → реальное имя источника в OBS.
- * ctx: { webcam, screen, sysAudio, micAudio }
- */
+* Ссылка раскладки → реальное имя источника в OBS.
+* ctx: { webcam, screen, sysAudio, micAudio }
+*/
 function resolveRef(ref, ctx) {
   const s = String(ref || '');
   const [kind, key] = s.split(':');
@@ -214,6 +306,8 @@ module.exports = {
   LAYER_PREFIX,
   EXTERNAL_PREFIX,
   INPUT_KINDS,
+  DEVICES,
+  FRAME_VIEWPORT,
   WIDGETS,
   WIDGET_BY_ID,
   SCENE_LAYOUT,

@@ -177,7 +177,8 @@
       "badgeText": "",
       "type": "lib",
       "query": "CS2",
-      "custom": []
+      "custom": [],
+      "autoCategory": true
     },
     "uptime": {
       "isActive": true,
@@ -228,6 +229,6 @@
     }
   },
   "version": 2,
-  "rev": 9,
+  "rev": 14,
   "scenePackRepo": ""
 }

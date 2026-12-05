@@ -1,4 +1,4 @@
-/* ФАЙЛ: widgets/blur/dashboard/constants.js — v1 (общие данные дашборда приватного режима) */
+/* ФАЙЛ: widgets/blur/dashboard/constants.js — v2 (COVERAGE: на «Игре» заглушка теперь накрывает и камеру — вебка i3 ниже blur i4) */
 import { icons } from '../../../js/utils/icons.js';
 
 export const ic = (n) => (typeof icons[n] === 'function' ? icons[n]() : '');
@@ -36,7 +36,9 @@ export const COMMANDS = [
   { cmd: '!blurc', copy: '!blurc #ff007f', title: 'Неоновый цвет: hex' }
 ];
 
-/* Честное покрытие сцен по backend/obs/layout.js — дашборд лейаут не меняет. */
+/* Честное покрытие сцен по data/pack-manifest.json — дашборд лейаут не меняет.
+   v2: на «Игре» вебка перенесена НИЖЕ заглушки (i3 против i4) — приватный режим
+   скрывает камеру на обеих рабочих сценах, поведение согласовано. */
 export const COVERAGE = [
   {
     scene: 'Начало / Конец',
@@ -45,8 +47,8 @@ export const COVERAGE = [
   },
   {
     scene: 'Игра',
-    hides: 'игровой захват и чат',
-    stays: 'камера, рамка, счётчик смертей и инфопанели остаются поверх'
+    hides: 'игровой захват, чат и камеру',
+    stays: 'рамка, счётчик смертей и инфопанели остаются поверх'
   },
   {
     scene: 'Общение',
