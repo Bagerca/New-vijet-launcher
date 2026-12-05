@@ -1,17 +1,15 @@
-/* ФАЙЛ: widgets/uptime/dashboard/template.js — v1 (разметка дашборда таймера трансляции) */
+/* ФАЙЛ: widgets/uptime/dashboard/template.js — v3 (подпись приведена к мягким углам бегущей строки) */
 import { ic, esc, COMMANDS, BRAND_ACCENT, normalizeHex, isTrue, uptimeOf } from './constants.js';
-
 export function renderTemplate(state) {
-	const c = uptimeOf(state);
-	const active = c.isActive === undefined ? true : isTrue(c.isActive);
-	const test = isTrue(c.testMode);
-	const accent = normalizeHex(c.accentColor, BRAND_ACCENT);
-	const chips = COMMANDS.map(item => `
+const c = uptimeOf(state);
+const active = c.isActive === undefined ? true : isTrue(c.isActive);
+const test = isTrue(c.testMode);
+const accent = normalizeHex(c.accentColor, BRAND_ACCENT);
+const chips = COMMANDS.map(item => `
 <button class="ut-chip" type="button" data-copy="${esc(item.copy)}" title="${esc(item.title)}">
 <span class="ut-chip-ic">${ic('copy')}</span><code>${esc(item.cmd)}</code>
 </button>`).join('');
-
-	return `
+return `
 <div class="ut-main" id="ut-main">
 <section class="ut-card card">
 <header class="ut-head">
@@ -70,7 +68,7 @@ export function renderTemplate(state) {
 <input type="checkbox" id="ut-test" data-ut-key="testMode" ${test ? 'checked' : ''}>
 <div class="ut-track"></div>
 </label>
-<div class="ut-note">Статус эфира виджет берёт с Twitch каждые 30 секунд. Если канал не задан в «Настройках», виджет не показывается. Плашка статуса — левая половина капсулы: скругление слева, прямой срез у разделителя.</div>
+<div class="ut-note">Статус эфира виджет берёт с Twitch каждые 30 секунд. Если канал не задан в «Настройках», виджет не показывается. Капсула собрана в едином стиле со шкалой цели и бегущей строкой: мягкие скруглённые углы, цветной трек, белый бейдж статуса слева и время в белой плашке справа. В эфире трек залит акцентом с бегущими полосками, оффлайн — приглушённый серый.</div>
 <div class="ut-actions">
 <button class="ut-btn ut-btn-danger" id="ut-reset" type="button">${ic('trash')} Сбросить виджет к настройкам по умолчанию</button>
 </div>
@@ -94,7 +92,7 @@ export function renderTemplate(state) {
 <ul class="ut-info-list">
 <li><b>Автоопрос.</b> Раз в 30 секунд виджет спрашивает Twitch, идёт ли эфир, и считает время от начала трансляции.</li>
 <li><b>Тест-режим.</b> Показывает «В ЭФИРЕ» и таймер без стрима — удобно проверить оформление до эфира.</li>
-<li><b>Сигнал.</b> Бейдж показывает, откуда данные: из OBS или из превью лаунчера.Heartbeat каждые 5 секунд.</li>
+<li><b>Сигнал.</b> Бейдж показывает, откуда данные: из OBS или из превью лаунчера. Heartbeat каждые 5 секунд.</li>
 </ul>
 </section>
 </div>

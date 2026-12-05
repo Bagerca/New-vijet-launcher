@@ -1,23 +1,33 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8">
-  <title>Uptime Pill Widget</title>
-  <link rel="stylesheet" href="style.css">
+<meta charset="UTF-8">
+<title>Uptime Pill Widget</title>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-  
-  <div id="uptime-container" class="hidden">
-    <div class="up-live-pill" id="up-pill-bg">
-        <div class="up-dot" id="up-dot"></div>
-        <span class="up-live-text" id="up-text">В ЭФИРЕ</span>
-    </div>
-    <div class="up-divider"></div>
-    <div id="uptime-value" class="up-time">00:00:00</div>
-  </div>
-
-  <!-- Относительный путь к TMI -->
-  <script src="../shared/tmi.min.js"></script>
-  <script type="module" src="script.js"></script>
+<!-- Капсула в едином дизайн-языке шкалы цели (goal):
+     стекло → трек с заливкой → контент поверх.
+     ID uptime-container / up-text / uptime-value и классы is-live / is-offline
+     сохранены — script.js работает без изменений. -->
+<div id="uptime-container" class="hidden">
+<div class="up-glass">
+<div class="up-track">
+<div class="up-fill" id="up-fill"></div>
+</div>
+<div class="up-content">
+<div class="up-label">
+<span class="up-icon"><span class="up-dot" id="up-dot"></span></span>
+<span class="up-live-text" id="up-text">В ЭФИРЕ</span>
+</div>
+<div class="up-stats">
+<span id="uptime-value" class="up-time" role="timer" aria-label="Время в эфире">00:00:00</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Относительный путь к TMI -->
+<script src="../shared/tmi.min.js"></script>
+<script type="module" src="script.js"></script>
 </body>
 </html>
