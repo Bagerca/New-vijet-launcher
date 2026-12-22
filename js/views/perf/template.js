@@ -1,7 +1,12 @@
 // ФАЙЛ: js/views/perf/template.js
-/* ФАЙЛ: js/views/perf/template.js — v1
+/* ФАЙЛ: js/views/perf/template.js — v3
 * ЧИСТАЯ РАЗМЕТКА ЭКРАНА. Возвращает HTML-строку, ничего не монтирует.
-* Стили — css/views/perf.css (префикс pf-), токены — css/variables.css.
+* Стили — css/views/perf.css (pf-) и css/views/probe.css (pb-).
+*
+* НОВОЕ В v3: секция зонда стала точкой монтирования #pf-probe-root.
+* Её содержимое целиком строит probePanel.js — там и полоса сцен,
+* и постоянная панель управления, и таблица, и карта сцен, и карточка виджета.
+* Остальная разметка экрана не изменилась.
 */
 import { DURATIONS, DEFAULT_DURATION, BARS } from './constants.js';
 import { ic, esc } from './format.js';
@@ -71,7 +76,7 @@ ${tile({ id: 'clients', icon: 'obs', label: 'Клиенты шины', sub: 'п�
 </span>
 </header>
 <div class="pf-chart" id="pf-chart">${barsHtml()}</div>
-<p class="pf-note">Каждый столбик — одна секунда. Высокий розовый при низком зелёном = одно сообщение будит все процессы OBS. Это и есть постоянный теплопакет.</p>
+<p class="pf-note">Каждый столбик — одна секунда. Высокий розовый при низком зелёном = одно сообщение будит все процессы OBS.</p>
 </section>
 
 <div class="pf-grid">
@@ -89,21 +94,7 @@ ${tile({ id: 'clients', icon: 'obs', label: 'Клиенты шины', sub: 'п�
 </section>
 </div>
 
-<section class="pf-card">
-<header class="pf-card-head">
-<h3 class="pf-card-title">${ic('layers')} Зонд виджетов</h3>
-<span class="pf-legend">
-<span class="pf-badge" id="pf-probe-count">0</span>
-<span class="pf-scale" id="pf-probe-support">longtask: —</span>
-</span>
-</header>
-<div class="pf-probe-head">
-<span>Виджет</span><span>Нагрузка main-thread</span><span>%</span><span>Анимации</span><span>DOM</span><span>Heap</span>
-</div>
-<div class="pf-table" id="pf-probes"></div>
-<div class="pf-empty" id="pf-probes-empty">Ни один виджет ещё не прислал зонд. Откройте OBS со сценами пака — данные приходят вместе с телеметрией каждые 4–10 секунд.</div>
-<p class="pf-note">Нагрузка — доля времени, когда поток виджета был заблокирован задачами длиннее 50 мс. Анимации — число активных CSS-анимаций и переходов на странице. Зонд не видит работу GPU: стоимость blur и backdrop-filter проверяется по ЦП/ГП процессов obs-browser-page в Диспетчере задач.</p>
-</section>
+<section class="pf-card pf-probe-card" id="pf-probe-root"></section>
 
 <div class="pf-grid">
 <section class="pf-card">

@@ -1,14 +1,22 @@
 // ФАЙЛ: backend/wsHub.js
-/* ФАЙЛ: backend/wsHub.js — v10 (состояние активной сцены для новых клиентов)
+/* ФАЙЛ: backend/wsHub.js — v11 (гарантированная доставка состояния сцены)
 * ШИНА. Конфиг НЕ пишется напрямую: единственный писатель — configManager,
 * рассылка изменений централизована в serverManager по событию 'change'.
 *
-* НОВОЕ В v10 (пункт C):
-*  • Конструктор принимает геттер sceneState. Только что подключившаяся страница
-*    сразу получает SCENE_ACTIVE — иначе свежий виджет ждал бы следующей смены
-*    сцены и всё это время крутил анимации на неактивной сцене.
-*  • SCENE_ACTIVE не входит в реестр телеметрии → уходит ВСЕМ (так и надо:
-*    решение о сне принимает сам OBS-виджет).
+* НОВОЕ В v11 — ЗАКРЫТИЕ ДЫРЫ, ВНЕСЁННОЙ D1:
+*   Наблюдатель сцены публикует состояние ТОЛЬКО при изменении (это правильно:
+*   рассылка 15 раз в минуту была регрессией). Но у строгого дедупа есть
+*   побочный эффект: свежезагруженная страница не узнаёт активную сцену,
+*   пока стример не переключит сцену вручную. После «Перезагрузить сцены»
+*   все 17 страниц могли остаться бодрствовать на неактивной сцене.
+*
+*   Решение — адресная доставка, независимая от дедупа рассылок:
+*     1. при подключении сокета (было в v10);
+*     2. при ПЕРВОЙ регистрации WIDGET_HELLO (новое) — страховка на случай,
+*        когда страница ещё не была готова обработать кадр на подключении.
+*   Повторные hello (каждые 5 с) состояние НЕ запрашивают: иначе мы бы
+*   создали новый шторм — 19 клиентов × 12 раз/мин = 228 доставок в минуту.
+*   Итого 2 адресных кадра на подключение вместо бесконечной рассылки.
 *
 * СОХРАНЕНО ИЗ v9: адресная маршрутизация через backend/routing.js.
 * СОХРАНЕНО ИЗ v8.2: атрибуция исходящих доставок.
@@ -61,10 +69,11 @@ class WsHub {
     this._packBusy = false;
     this._lastPackOpAt = 0;
     this._lastPackCheckAt = 0;
+    this._sceneSent = 0;
     this._bind();
     this._sweepTimer = setInterval(() => { this.registry.sweep(); this._sweepWidgets(); }, 3000);
     this._pingTimer = setInterval(() => this._keepalive(), 15000);
-    console.log('[WS] Шина v10 поднята: адресная маршрутизация + состояние сцены + патч-протокол + системные команды чата');
+    console.log('[WS] Шина v11 поднята: адресная маршрутизация + гарантированное состояние сцены + патч-протокол');
   }
 
   _bind() {
@@ -78,7 +87,7 @@ class WsHub {
       this.sendQueue(ws);
       this.sendTransport(ws);
       this.sendWidgetRoster(ws);
-      this.sendSceneState(ws);
+      this.sendSceneState(ws, 'connect');
       ws.on('message', (message) => this._onMessage(ws, message));
       ws.on('close', () => {
         const info = this.registry.getInfo(ws);
@@ -234,14 +243,27 @@ class WsHub {
     this.sendRaw(client, { event: 'WIDGET_ACTION', action: 'WIDGET_ROSTER', payload: this.widgetPayload() });
   }
 
-  /** Свежей странице — текущее состояние сцены, чтобы она сразу знала, спать ли. */
-  sendSceneState(client) {
-    if (!this.sceneState) return;
+  /**
+  * Адресная доставка состояния сцены. НЕ зависит от дедупа наблюдателя:
+  * вызывается на подключении и на первой регистрации, поэтому страница,
+  * загруженная после «Перезагрузить сцены», узнаёт сцену сразу.
+  * @param {string} reason — для журнала: 'connect' | 'hello'
+  */
+  sendSceneState(client, reason = 'connect') {
+    if (!this.sceneState) return false;
     let payload;
     try { payload = this.sceneState(); }
-    catch (e) { return; }
-    if (!payload) return;
-    this.sendRaw(client, { event: 'WIDGET_ACTION', action: 'SCENE_ACTIVE', payload });
+    catch (e) { return false; }
+    if (!payload) return false;
+    const ok = this.sendRaw(client, { event: 'WIDGET_ACTION', action: 'SCENE_ACTIVE', payload });
+    if (ok) {
+      this._sceneSent++;
+      const info = this.widgets.get(client);
+      const who = info ? `${info.widget}:${info.source}` : 'новый клиент';
+      const count = Array.isArray(payload.widgets) ? payload.widgets.length : 'неизвестно';
+      console.log(`[WS] Состояние сцены → ${who} (${reason}): «${payload.scene || '—'}», виджетов ${count}`);
+    }
+    return ok;
   }
 
   broadcastWidgetRoster() {
@@ -514,6 +536,9 @@ class WsHub {
         const changed = !prev || prev.widget !== entry.widget || prev.source !== entry.source || prev.master !== entry.master;
         if (changed) this.broadcastWidgetRoster();
         else this.sendWidgetRoster(ws);
+        // Первая регистрация: страховка доставки состояния сцены. Повторные
+        // hello (каждые 5 с) её НЕ запрашивают — иначе получим новый шторм.
+        if (!prev) this.sendSceneState(ws, 'hello');
         return;
       }
 

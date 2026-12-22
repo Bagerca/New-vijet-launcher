@@ -1,10 +1,12 @@
 /* ФАЙЛ: css/views/perf.css */
-/* ФАЙЛ: css/views/perf.css — v2
+/* ФАЙЛ: css/views/perf.css — v3
 * ЭКРАН «ПРОИЗВОДИТЕЛЬНОСТЬ». Токены — из css/variables.css, префикс pf-.
 * Инструмент сам обязан быть дешёвым: анимаций минимум, столбики графика
 * меняют только transform (без layout), таблицы перерисовываются по сигнатуре.
 *
-* НОВОЕ В v2: строки таблицы зонда виджетов (pf-probe-*) и её шапка.
+* НОВОЕ В v3: таблица зонда получила колонку «Статус» (СПИТ / АКТИВЕН).
+* Сетка .pf-probe-head и .pf-probe-row — 7 колонок, порядок совпадает с dom.js.
+* Спящие строки приглушены, но читаемы: их нужно видеть, а не прятать.
 */
 
 .pf-root {
@@ -48,6 +50,7 @@
 .pf-card-title { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 800; color: var(--pf-ink); }
 .pf-card-title svg { width: 16px; height: 16px; color: var(--pf-cyan); }
 .pf-note { margin-top: 12px; font-size: 11.5px; font-weight: 600; color: var(--pf-ink-3); line-height: 1.6; }
+.pf-note b { color: var(--pf-ink-2); font-weight: 800; }
 .pf-badge {
   font-family: var(--font-mono); font-size: 11px; font-weight: 800;
   padding: 4px 10px; border-radius: var(--radius-full);
@@ -66,6 +69,7 @@
 .pf-live.is-on { color: var(--pf-ok); border-color: var(--pf-ok-dim); background: var(--pf-ok-dim); }
 .pf-live.is-off { color: var(--pf-bad); border-color: var(--pf-bad-dim); background: var(--pf-bad-dim); }
 .pf-live.is-idle { color: var(--pf-warn); border-color: var(--pf-warn-dim); background: var(--pf-warn-dim); }
+
 .pf-seg { display: flex; gap: 3px; padding: 3px; background: var(--pf-deep); border: 1px solid var(--pf-line-2); border-radius: var(--radius-full); }
 .pf-seg-btn {
   padding: 7px 14px; border: none; border-radius: var(--radius-full);
@@ -75,6 +79,7 @@
 }
 .pf-seg-btn:hover:not(.is-active) { color: var(--pf-ink); background: var(--pf-surface-2); }
 .pf-seg-btn.is-active { background: var(--pf-neon); color: var(--pf-deep); }
+
 .pf-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   padding: 10px 16px; border-radius: var(--radius-sm);
@@ -90,6 +95,7 @@
 .pf-btn-primary.is-busy { background: var(--pf-warn); border-color: var(--pf-warn); }
 .pf-btn-ghost { background: transparent; color: var(--pf-ink-2); }
 .pf-btn-ghost:hover:not(:disabled) { color: var(--pf-cyan); border-color: var(--pf-cyan); background: var(--pf-cyan-dim); }
+
 .pf-hint { margin-top: 12px; font-size: 11.5px; font-weight: 600; color: var(--pf-ink-3); line-height: 1.6; }
 .pf-progress { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
 .pf-progress.is-hidden { display: none; }
@@ -132,6 +138,7 @@
 .pf-legend-item.is-out i { background: var(--pf-hot); }
 .pf-legend-item.is-in i { background: var(--pf-neon); }
 .pf-scale { font-family: var(--font-mono); font-size: 10.5px; color: var(--pf-ink-3); }
+
 .pf-chart {
   display: flex; align-items: flex-end; gap: 2px;
   height: 130px; padding: 10px 12px;
@@ -160,8 +167,9 @@
 .pf-row-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--pf-cyan), var(--pf-hot)); transform-origin: left; }
 .pf-row-val { font-family: var(--font-mono); font-size: 12px; font-weight: 800; color: var(--pf-ink); text-align: right; }
 .pf-row-share { font-family: var(--font-mono); font-size: 10.5px; color: var(--pf-ink-3); text-align: right; }
-.pf-empty { padding: 22px 10px; text-align: center; font-size: 12px; color: var(--pf-ink-3); line-height: 1.6; }
+.pf-empty { padding: 22px 10px; text-align: center; font-size: 12px; color: var(--pf-ink-3); }
 .pf-empty.is-hidden { display: none; }
+
 .pf-kv { display: flex; flex-direction: column; gap: 6px; }
 .pf-kv-row {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -170,35 +178,52 @@
 }
 .pf-kv-row b { font-family: var(--font-mono); font-size: 13px; color: var(--pf-ink); }
 
-/* ---------- зонд виджетов ---------- */
-.pf-probe-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(60px, 1fr) 48px 66px 60px 62px;
-  gap: 10px; padding: 0 10px 6px;
-  font-size: 9px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase;
-  color: var(--pf-ink-3);
-}
-.pf-probe-head span:nth-child(n+3) { text-align: right; }
+/* ---------- зонд виджетов: 7 колонок ---------- */
+.pf-probe-head,
 .pf-probe-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(60px, 1fr) 48px 66px 60px 62px;
+  grid-template-columns: minmax(0, 1.3fr) 84px minmax(60px, 1fr) 46px 62px 56px 56px;
   gap: 10px; align-items: center;
+}
+.pf-probe-head {
+  padding: 0 10px 8px;
+  font-size: 9px; font-weight: 900; letter-spacing: 1.1px; text-transform: uppercase;
+  color: var(--pf-ink-3);
+}
+.pf-probe-head span:nth-child(4),
+.pf-probe-head span:nth-child(5),
+.pf-probe-head span:nth-child(6),
+.pf-probe-head span:nth-child(7) { text-align: right; }
+
+.pf-probe-row {
   padding: 7px 10px; background: var(--pf-field);
   border: 1px solid var(--pf-line); border-left: 3px solid var(--pf-line-2);
   border-radius: 8px;
+  transition: opacity 0.25s ease, border-color 0.25s ease;
 }
 .pf-probe-row.is-hot { border-left-color: var(--pf-warn); }
-.pf-probe-row.is-stale { opacity: 0.5; }
+.pf-probe-row.is-sleeping { opacity: 0.62; border-left-color: var(--pf-cyan-dim); }
+.pf-probe-row.is-stale { opacity: 0.4; border-left-style: dashed; }
+
 .pf-probe-name {
-  display: flex; align-items: center; gap: 6px; min-width: 0;
   font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--pf-ink-2);
+  display: flex; align-items: center; gap: 6px; min-width: 0;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .pf-probe-name em {
   font-style: normal; font-size: 8px; font-weight: 900; letter-spacing: 0.6px;
   padding: 1px 5px; border-radius: 4px; flex-shrink: 0;
-  background: var(--pf-deep); border: 1px solid var(--pf-line); color: var(--pf-ink-3);
+  background: var(--pf-surface); border: 1px solid var(--pf-line); color: var(--pf-ink-3);
 }
+
+.pf-probe-state {
+  font-size: 8.5px; font-weight: 900; letter-spacing: 0.7px;
+  padding: 3px 7px; border-radius: var(--radius-full); text-align: center;
+  border: 1px solid var(--pf-line-2); background: var(--pf-surface); color: var(--pf-ink-3);
+}
+.pf-probe-state.is-awake { color: var(--pf-ok); border-color: var(--pf-ok-dim); background: var(--pf-ok-dim); }
+.pf-probe-state.is-asleep { color: var(--pf-cyan); border-color: var(--pf-cyan-dim); background: var(--pf-cyan-dim); }
+
 .pf-probe-load { font-family: var(--font-mono); font-size: 12px; font-weight: 800; color: var(--pf-ink); text-align: right; }
 .pf-probe-num { font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; color: var(--pf-ink-2); text-align: right; }
 .pf-probe-num.is-warn { color: var(--pf-warn); font-weight: 900; }
@@ -238,6 +263,7 @@
   font-size: 11px; color: var(--pf-ink-3); font-weight: 700;
 }
 .pf-report-grid b { font-family: var(--font-mono); font-size: 12px; color: var(--pf-ink); text-align: right; }
+
 .pf-compare { margin-top: 14px; }
 .pf-cmp-title { font-size: 11px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; color: var(--pf-ink-3); margin-bottom: 8px; }
 .pf-cmp { display: flex; flex-direction: column; gap: 5px; }
@@ -263,12 +289,8 @@
 @media (max-width: 1100px) {
   .pf-grid { grid-template-columns: 1fr; }
   .pf-reports { grid-template-columns: 1fr; }
-}
-@media (max-width: 900px) {
-  .pf-probe-head { display: none; }
-  .pf-probe-row { grid-template-columns: minmax(0, 1fr) 48px 60px 56px; }
-  .pf-probe-row .pf-row-bar { display: none; }
-  .pf-probe-row .pf-probe-num:last-child { display: none; }
+  .pf-probe-head, .pf-probe-row { grid-template-columns: minmax(0, 1.2fr) 80px 46px 58px 52px 52px; }
+  .pf-probe-head span:nth-child(3), .pf-probe-row .pf-row-bar { display: none; }
 }
 @media (max-width: 720px) {
   .pf-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -278,10 +300,12 @@
   .pf-chart { height: 100px; gap: 1px; }
   .pf-row { grid-template-columns: minmax(0, 1fr) 54px 40px; }
   .pf-row-bar { display: none; }
+  .pf-probe-head, .pf-probe-row { grid-template-columns: minmax(0, 1fr) 76px 52px 52px; }
+  .pf-probe-head span:nth-child(6), .pf-probe-head span:nth-child(7),
+  .pf-probe-row .pf-probe-num:nth-last-child(1), .pf-probe-row .pf-probe-num:nth-last-child(2) { display: none; }
   .pf-cmp-row { grid-template-columns: minmax(0, 1fr) 50px 14px 50px; }
   .pf-cmp-delta { grid-column: 1 / -1; text-align: left; }
-  .pf-probe-row { grid-template-columns: minmax(0, 1fr) 46px 54px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pf-bar i, .pf-progress-fill, .pf-btn, .pf-seg-btn { transition: none !important; }
+  .pf-bar i, .pf-progress-fill, .pf-btn, .pf-seg-btn, .pf-probe-row { transition: none !important; }
 }

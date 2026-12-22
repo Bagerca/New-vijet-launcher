@@ -1,11 +1,21 @@
 // ФАЙЛ: js/views/perf/dom.js
-/* ФАЙЛ: js/views/perf/dom.js — v1
+/* ФАЙЛ: js/views/perf/dom.js — v3
 * ТОЧЕЧНЫЕ DOM-АПДЕЙТЕРЫ. Единственный модуль экрана, который пишет в документ.
-* Все функции.guard'ят отсутствующие узлы и трогают DOM только при изменении
+* Все функции guard'ят отсутствующие узлы и трогают DOM только при изменении
 * значения/сигнатуры — инструмент сам обязан быть дешёвым.
+*
+* НОВОЕ В v3: renderProbes делегирует панели зонда (probePanel.js).
+* Прежняя таблица показывала максимум PROBE_ROWS строк и считала спящих
+* только среди показанных — на сцене «Игра» это давало «0 спят» при трёх
+* реально спящих. Панель получает ВСЕ свежие пробы, сама управляет показом
+* и сверяет состояние с манифестом раскладки.
+*
+* СОХРАНЕНО: плитки, график, таблицы действий/доставок, выводы, отчёты A/B,
+* прогресс замера — без изменений.
 */
 import { BARS, LOAD_WARN } from './constants.js';
 import { ic, esc, n1, int, dash, fmtTime } from './format.js';
+import { renderProbePanel } from './probePanel.js';
 
 export function setText(id, value) {
   const el = document.getElementById(id);
@@ -80,31 +90,13 @@ export function renderTable(elId, emptyId, rows, totalId, total) {
   }
 }
 
-export function renderProbes(rows, supported) {
-  const el = document.getElementById('pf-probes');
-  const empty = document.getElementById('pf-probes-empty');
-  if (!el) return;
-  if (empty) empty.classList.toggle('is-hidden', rows.length > 0);
-  setText('pf-probe-count', `${rows.length} с зондом`);
-  setText('pf-probe-support', `longtask: ${supported === null ? '—' : (supported ? 'есть' : 'нет')}`);
-  const maxLoad = rows.reduce((m, r) => Math.max(m, r.load || 0), 1);
-  const html = rows.map(r => `
-<div class="pf-probe-row ${r.stale ? 'is-stale' : ''} ${(r.load || 0) >= LOAD_WARN ? 'is-hot' : ''}">
-<span class="pf-probe-name" title="${esc(r.key)}">${esc(r.id)}<em>${esc(r.source)}</em></span>
-<span class="pf-row-bar"><i style="transform:scaleX(${((r.load || 0) / maxLoad).toFixed(3)})"></i></span>
-<span class="pf-probe-load">${r.load === null ? '—' : n1(r.load)}</span>
-<span class="pf-probe-num ${(r.anims || 0) >= 60 ? 'is-warn' : ''}">${dash(r.anims)}</span>
-<span class="pf-probe-num">${dash(r.nodes)}</span>
-<span class="pf-probe-num">${r.heapMb === null ? '—' : n1(r.heapMb)}</span>
-</div>`).join('');
-  if (el.dataset.sig !== html) {
-    el.dataset.sig = html;
-    el.innerHTML = html;
-  }
-  const animsTotal = rows.reduce((s, r) => s + (r.anims || 0), 0);
-  const loadMax = rows.reduce((m, r) => Math.max(m, r.load === null ? 0 : r.load), 0);
-  setText('pf-l-anims', rows.some(r => r.anims !== null) ? int(animsTotal) : '—');
-  setText('pf-l-load', rows.some(r => r.load !== null) ? `${n1(loadMax)}%` : '—');
+/** Делегирование панели зонда. Всё состояние живёт в probePanel. */
+export function renderProbes(rows, supported, historyOf) {
+  renderProbePanel(rows, supported, historyOf);
+  const animsTotal = (rows || []).reduce((s, r) => s + (r.anims || 0), 0);
+  const loadMax = (rows || []).reduce((m, r) => Math.max(m, r.load === null ? 0 : r.load), 0);
+  setText('pf-l-anims', (rows || []).some(r => r.anims !== null) ? int(animsTotal) : '—');
+  setText('pf-l-load', (rows || []).some(r => r.load !== null) ? `${n1(loadMax)}%` : '—');
 }
 
 export function setLauncher({ count, rate, obs, fps }) {
@@ -225,3 +217,5 @@ export function syncDuration(root, duration) {
   });
   setText('pf-measure-label', `Замер ${duration} с`);
 }
+
+export { LOAD_WARN };
