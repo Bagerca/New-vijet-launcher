@@ -1,36 +1,50 @@
-/* ФАЙЛ: js/views/guideView.js — v3 (системные команды реализованы: !refresh + пак сцен из чата) */
+// js/views/guideView.js
+/* ФАЙЛ: js/views/guideView.js — v4
+* Команды собираются из ДВУХ источников без дублей:
+*   1. data/widgetsManifest.js — cmd у контролов (как раньше);
+*   2. data/chatCommands.js    — команды без контрола (!socialsnext, !socialshow, !social…).
+* Дедуп по строке команды, поэтому !socials из манифеста не двоится.
+*/
 import { store } from '../store.js';
 import { icons } from '../utils/icons.js';
+import { extraCommandsFor } from '../../data/chatCommands.js';
+
 export const GuideView = {
-render: (state) => {
-// Автоматическая генерация списка команд из манифеста
-const commandsListHtml = state.widgetsManifest.map(widget => {
-const cmdsHtml = widget.controls
-.filter(c => c.cmd)
-.map(c => `
+  render: (state) => {
+    const commandsListHtml = state.widgetsManifest.map(widget => {
+      const base = widget.controls.filter(c => c.cmd).map(c => ({ cmd: c.cmd, label: c.label }));
+      const seen = new Set(base.map(c => String(c.cmd).trim().toLowerCase()));
+      const extras = extraCommandsFor(widget.id)
+        .filter(c => !seen.has(String(c.cmd).trim().toLowerCase()))
+        .map(c => ({ cmd: c.cmd, label: c.title || '' }));
+      const rows = base.concat(extras);
+      if (!rows.length) return '';
+      const cmdsHtml = rows.map(c => `
 <li style="margin-bottom: 8px;">
 <code style="background: var(--bg-surface-hover); color: var(--accent-primary); padding: 2px 6px; border-radius: 4px; font-family: var(--font-mono); font-weight: 700;">${c.cmd}</code>
 <span style="color: var(--text-secondary);">— ${c.label}</span>
 </li>
 `).join('');
-if (!cmdsHtml) return '';
-return `
+      return `
 <div style="margin-bottom: 24px;">
 <h4 style="color: var(--text-primary); margin-bottom: 12px; font-size: 16px;">${widget.title}</h4>
 <ul style="list-style-type: none; padding-left: 0; margin: 0;">${cmdsHtml}</ul>
 </div>
 `;
-}).join('');
-const sysCmd = (cmd, desc) => `
+    }).join('');
+
+    const sysCmd = (cmd, desc) => `
 <li style="margin-bottom: 8px;">
 <code style="background: var(--bg-surface-hover); color: var(--accent-primary); padding: 2px 6px; border-radius: 4px; font-family: var(--font-mono); font-weight: 700;">${cmd}</code>
 <span style="color: var(--text-secondary);">— ${desc}</span>
 </li>`;
-return `
+
+    return `
 <header class="view-header">
 <h1 class="view-title">Документация и Команды</h1>
 <p class="view-subtitle">Все функции лаунчера доступны для модераторов прямо из Twitch-чата.</p>
 </header>
+
 <div class="card mb-md">
 <h3 class="text-lg mb-md text-bold d-flex align-center gap-sm border-bottom pb-sm">
 ${icons.obs()} Подключение к OBS Studio
@@ -42,6 +56,7 @@ ${icons.obs()} Подключение к OBS Studio
 <li style="margin-bottom: 8px;"><strong>Инициализация:</strong> Перейдите на вкладку "Дашборд" и нажмите "Авто-настройка OBS". Лаунчер сам создаст 4 базовые сцены и разместит виджеты.</li>
 </ol>
 </div>
+
 <div class="card mb-md" style="border-color: var(--accent-glow);">
 <h3 class="text-lg mb-md text-bold d-flex align-center gap-sm border-bottom pb-sm">
 ${icons.sync()} Горячее обновление сцен (без перезапуска)
@@ -60,6 +75,7 @@ ${sysCmd('!refresh all', 'то же, что !refresh')}
 </ul>
 <p class="text-muted text-sm mt-md">Кулдаун 5 секунд между перезагрузками. Команды работают только для модераторов и стримера. Кнопки: «Перезагрузить сцены» на Дашборде, в разделе «Оверлеи» и в мобильной панели.</p>
 </div>
+
 <div class="card mb-md" style="border-color: var(--accent-secondary-glow);">
 <h3 class="text-lg mb-md text-bold d-flex align-center gap-sm border-bottom pb-sm">
 ${icons.box()} Пак сцен из чата — модератор обновляет сам
@@ -79,6 +95,7 @@ ${sysCmd('!packrollback', 'откатить пак к предыдущей ве�
 </ul>
 <p class="text-muted text-sm mt-md">Кулдаун 30 секунд между операциями с паком; одновременно выполняется только одна операция. Ответ модеру виден на стриме в бегущей строке (бейдж «ОБНОВЛЕНИЕ» / «СЦЕНЫ»), прогресс установки — на Дашборде. Те же действия доступны кнопками: Дашборд → Пак сцен.</p>
 </div>
+
 <div class="card">
 <h3 class="text-lg mb-md text-bold d-flex align-center gap-sm border-bottom pb-sm">
 ${icons.twitch()} Глобальные чат-команды модераторов
@@ -89,7 +106,7 @@ ${commandsListHtml}
 </div>
 </div>
 `;
-},
-mount: () => {},
-unmount: () => {}
+  },
+  mount: () => {},
+  unmount: () => {}
 };

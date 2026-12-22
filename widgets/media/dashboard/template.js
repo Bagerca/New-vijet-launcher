@@ -1,75 +1,35 @@
-/* ФАЙЛ: widgets/media/dashboard/template.js — v4 (восстановленная разметка media + живая строка результата команд чата) */
+// widgets/media/dashboard/template.js
+/* ФАЙЛ: widgets/media/dashboard/template.js — v5
+* Верх страницы: шапка кита + превью. Полоса «сейчас на экране» под превью убрана —
+* карточка видна на самом превью. Блок «Команды чата» убран: список команд
+* открывается кнопкой «Команды» в шапке.
+*/
 import { headerHtml, stageHtml } from '../../shared/dashboardKit/index.js';
-import { mediaLookup, normalizeCover, libraryEntries, SORT_OPTIONS } from './library.js';
-import { ic, esc, HEADER_CFG, STAGE_CFG, mediaOf, mediaActive, customOf } from './constants.js';
-
-const KIND_LABELS = { game: 'ИГРА', series: 'КИНО / СЕРИАЛ', youtube: 'YOUTUBE', none: '—' };
-
-function initialsOf(title) {
-const w = String(title || '').split(' ').filter(Boolean);
-if (w.length > 1) return (w[0][0] + w[1][0]).toUpperCase();
-return String(title || '??').substring(0, 2).toUpperCase();
-}
+import { mediaLookup, libraryEntries, SORT_OPTIONS } from './library.js';
+import { ic, esc, HEADER_CFG, STAGE_CFG, mediaOf, customOf } from './constants.js';
 
 export function renderTemplate(state, params) {
-const c = mediaOf(state);
-const active = mediaActive(c);
-const link = String(c.ytLink || '').trim();
-const autoColor = c.autoColor === undefined ? true : (c.autoColor === true || String(c.autoColor) === 'true');
-const accent = String(c.accentColor || '#ff4d85');
-const badge = String(c.badgeText || '');
-const cat = params?.cat === 'series' ? 'series' : 'game';
-const sort = params?.sort === 'title-desc' ? 'title-desc' : 'title';
+  const c = mediaOf(state);
+  const link = String(c.ytLink || '').trim();
+  const autoColor = c.autoColor === undefined ? true : (c.autoColor === true || String(c.autoColor) === 'true');
+  const accent = String(c.accentColor || '#ff4d85');
+  const badge = String(c.badgeText || '');
+  const cat = params?.cat === 'series' ? 'series' : 'game';
+  const sort = params?.sort === 'title-desc' ? 'title-desc' : 'title';
+  const look = mediaLookup(state);
+  const entries = libraryEntries(customOf(state));
+  const catTotal = entries.filter(e => e.type === cat).length;
+  const vid = look.kind === 'youtube' ? look.vid : null;
 
-const look = mediaLookup(state);
-let title = 'Ничего не выбрано';
-let meta = 'Выберите игру или вставьте ссылку';
-let kind = 'none';
-let initials = '??';
-let coverUrl = null;
-if (look.kind === 'youtube') {
-title = `YouTube · ${look.vid}`;
-meta = 'Реакция на видео';
-kind = 'youtube';
-coverUrl = `https://img.youtube.com/vi/${look.vid}/mqdefault.jpg`;
-initials = 'YT';
-} else if (look.entry) {
-title = look.entry.title;
-meta = (look.entry.meta || []).filter(Boolean).join(' · ') || '—';
-kind = look.entry.type;
-coverUrl = normalizeCover(look.entry.cover);
-if (coverUrl === 'generated') coverUrl = null;
-initials = initialsOf(look.entry.title);
-}
-
-const entries = libraryEntries(customOf(state));
-const catTotal = entries.filter(e => e.type === cat).length;
-const vid = look.kind === 'youtube' ? look.vid : null;
-
-const sortOpts = SORT_OPTIONS.map(o => `
+  const sortOpts = SORT_OPTIONS.map(o => `
 <button class="md-sort-opt ${o.id === sort ? 'is-active' : ''}" type="button" role="option" data-value="${o.id}" aria-selected="${o.id === sort}">${esc(o.label)}</button>`).join('');
-const sortLabel = (SORT_OPTIONS.find(o => o.id === sort) || SORT_OPTIONS[0]).label;
+  const sortLabel = (SORT_OPTIONS.find(o => o.id === sort) || SORT_OPTIONS[0]).label;
 
-return `
+  return `
 <div class="md-main" id="md-main">
 <section class="md-card card">
 ${headerHtml(HEADER_CFG, state)}
 ${stageHtml(STAGE_CFG)}
-<div class="md-now ${active ? '' : 'is-off'}" id="md-now">
-<span class="md-now-cover">
-<img id="md-now-cover" alt="" ${coverUrl ? `src="${esc(coverUrl)}"` : 'class="is-broken"'}>
-<span class="md-now-fallback" id="md-now-fallback">${esc(initials)}</span>
-</span>
-<div class="md-now-body">
-<span class="md-now-label">Сейчас на экране</span>
-<span class="md-now-title" id="md-now-title">${esc(title)}</span>
-<span class="md-now-meta" id="md-now-meta">${esc(meta)}</span>
-</div>
-<div class="md-now-side">
-<span class="md-now-source" id="md-now-source">${active ? esc(KIND_LABELS[kind] || '—') : 'СКРЫТА'}</span>
-<span class="md-now-live" id="md-now-live">НЕТ СИГНАЛА</span>
-</div>
-</div>
 </section>
 <div class="md-grid">
 <section class="md-panel">
@@ -106,11 +66,6 @@ ${stageHtml(STAGE_CFG)}
 <input type="text" data-md-key="badgeText" value="${esc(badge)}" maxlength="40" placeholder="Пусто = авто: СЕЙЧАС ИГРАЕМ / СМОТРИМ / РЕАКЦИЯ">
 </label>
 <div class="md-yt-note">Мастер-тумблер, сброс и команды чата — в шапке сверху. Клик по карточке библиотеки сразу выводит её на стрим.</div>
-</div>
-<div class="md-section">
-<span class="md-label">Команды чата</span>
-<div class="md-yt-note" id="md-cmd-line">Команд ещё не было. Напишите !media cs2 в чат от модератора или стримера — результат появится здесь.</div>
-<div class="md-yt-note">!media — вкл/выкл · !media on / off · !media cs2 (ID) · !media Atomic Heart (название) · !media ссылка YouTube. Принимаются только от модераторов и стримера.</div>
 </div>
 </section>
 <section class="md-lib-panel">

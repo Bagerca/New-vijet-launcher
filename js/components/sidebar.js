@@ -1,6 +1,15 @@
-/* ФАЙЛ: js/components/sidebar.js — v3 (кибер-лиса, группы навигации, живой статус OBS/сервера/канала) */
+// ФАЙЛ: js/components/sidebar.js
+/* ФАЙЛ: js/components/sidebar.js — v4 (+ кнопка сезонной темы в футере)
+* Кибер-лиса, группы навигации, живой статус OBS/сервера/канала.
+*
+* НОВОЕ В v4: кнопка «Новогодняя тема» (data-sb-theme) в футере.
+* Разметка — здесь; логика переключения и скин — в js/theme/themeManager.js
+* (импорт бутит менеджер; клик делегирован на документ, переживает перерисовки).
+* Стили кнопки — в css/themes/newyear.css (файл фичи, sidebar.css не тронут).
+*/
 import { icons } from '../utils/icons.js';
 import { store } from '../store.js';
+import { themeManager } from '../theme/themeManager.js';
 
 /**
 * Единый источник навигации. Новый раздел = новая строка здесь,
@@ -52,12 +61,13 @@ obsOn: s.obsStatus === 'connected',
 srvOn: Boolean(s.serverOnline),
 channel: String(s.config?.twitchChannel || '').trim() || 'Не указан',
 version: cleanVer(s.updateInfo?.currentVersion),
-hasUpdate: Boolean(s.updateInfo?.hasUpdate)
+hasUpdate: Boolean(s.updateInfo?.hasUpdate),
+nyTheme: themeManager.isActive(s)
 };
 }
 
 function footerSig(m) {
-return JSON.stringify([m.obsOn, m.srvOn, m.channel]);
+return JSON.stringify([m.obsOn, m.srvOn, m.channel, m.nyTheme]);
 }
 
 function footerHtml(m) {
@@ -70,7 +80,11 @@ return `
 <span class="sb-status-name">${ic('sync')}<i>Сервер</i></span>
 <span class="sb-status-val ${m.srvOn ? 'is-on' : 'is-off'}"><span class="sb-dot"></span><span class="sb-status-text">${m.srvOn ? 'Онлайн' : 'Оффлайн'}</span></span>
 </div>
-<div class="sb-channel" title="Канал Twitch: ${esc(m.channel)}">${ic('twitch')}<span class="sb-channel-name">${esc(m.channel)}</span></div>`;
+<div class="sb-channel" title="Канал Twitch: ${esc(m.channel)}">${ic('twitch')}<span class="sb-channel-name">${esc(m.channel)}</span></div>
+<button type="button" class="sb-theme-btn ${m.nyTheme ? 'is-on' : ''}" data-sb-theme aria-pressed="${m.nyTheme}" title="${m.nyTheme ? 'Вернуть обычные цвета и убрать декорации' : 'Применить новогоднюю тему: праздничные цвета, гирлянда и мишура на рамке вебки'}">
+<span class="sb-theme-ic" aria-hidden="true">🎄</span>
+<span class="sb-theme-label">${m.nyTheme ? 'Вернуть обычную тему' : 'Новогодняя тема'}</span>
+</button>`;
 }
 
 function updateBadgeHtml(m) {
@@ -102,7 +116,6 @@ return `
 ${links}
 </div>`;
 }).join('');
-
 return `
 <aside class="sidebar">
 <a href="#/home" class="sb-brand" title="Stream Pack — на дашборд">

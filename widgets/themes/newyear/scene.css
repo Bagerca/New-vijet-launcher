@@ -1,0 +1,104 @@
+/* ФАЙЛ: widgets/themes/newyear/scene.css */
+/* ФАЙЛ: widgets/themes/newyear/scene.css — v1
+* ПРАЗДНИЧНЫЙ ФОН СЦЕН: красный слева/снизу, хвойный справа/сверху,
+* золотой тёплый шов между ними. Все цвета приходят переменными
+* из data/themes/newyear.js через scene.js — здесь только композиция.
+*
+* Скоуп html.ny-scene: класс ставит модуль темы при включении и снимает
+* при выключении. Без класса ни одно правило не действует, поэтому
+* штатный вид виджетов возвращается мгновенно и без перезагрузки.
+*
+* Золотой радиал в центре — не украшение, а разделитель: без него
+* красный и зелёный полупрозрачные поля сходятся в грязно-оливковый.
+*/
+
+html.ny-scene .solid-bg {
+background-color: var(--ny-bg-b, #fff3e0);
+background-image:
+/* ХВОЯ — правый верх, правый край, верх по центру, правый низ */
+radial-gradient(56% 62% at 90% -2%, var(--ny-bg-green, #159a4e) 0%, var(--ny-bg-green, #159a4e) 44%, transparent 90%),
+radial-gradient(40% 46% at 104% 62%, var(--ny-bg-green, #159a4e) 0%, var(--ny-bg-green, #159a4e) 32%, transparent 86%),
+radial-gradient(38% 36% at 66% -14%, var(--ny-bg-green-soft, #2fbf6a) 0%, transparent 76%),
+radial-gradient(34% 40% at 98% 106%, var(--ny-bg-green, #159a4e) 0%, transparent 78%),
+/* КРАСНЫЙ — левый низ, левый край, низ по центру, левый верх */
+radial-gradient(62% 68% at 4% 106%, var(--ny-bg-red, #e0243c) 0%, var(--ny-bg-red, #e0243c) 46%, transparent 92%),
+radial-gradient(42% 50% at -6% 30%, var(--ny-bg-red, #e0243c) 0%, var(--ny-bg-red, #e0243c) 32%, transparent 88%),
+radial-gradient(44% 38% at 30% 114%, var(--ny-bg-red, #e0243c) 0%, transparent 84%),
+radial-gradient(32% 36% at 0% -8%, var(--ny-bg-red-soft, #ff4a5e) 0%, transparent 74%),
+/* ЗОЛОТОЙ ШОВ — тёплая прослойка между двумя цветовыми полями */
+radial-gradient(52% 64% at 50% 46%, var(--ny-bg-gold, #ffd98a) 0%, var(--ny-bg-gold-soft, rgba(255, 217, 138, 0.45)) 42%, transparent 74%),
+linear-gradient(122deg,
+var(--ny-bg-a, #ffd9c6) 0%,
+var(--ny-bg-b, #fff3e0) 36%,
+var(--ny-bg-c, #f6f4d2) 64%,
+var(--ny-bg-d, #d8f3de) 100%);
+}
+
+/* Виньетка в хвойный тон вместо штатного фиолетового — кадр держит глубину. */
+html.ny-scene .solid-bg::after {
+background: radial-gradient(124% 106% at 50% 46%, transparent 38%, var(--ny-vignette, rgba(8, 32, 18, 0.30)) 100%);
+}
+
+html.ny-scene .orb { opacity: 0.55; }
+
+/* ---------- Карточки и колодец чата: тёплая тень вместо розовой ---------- */
+html.ny-scene .clean-card {
+box-shadow:
+0 44px 110px var(--ny-card-shadow, rgba(30, 12, 10, 0.18)),
+0 12px 34px var(--ny-card-shadow-soft, rgba(30, 12, 10, 0.10)),
+inset 0 0 0 1px rgba(255, 255, 255, 1);
+}
+
+html.ny-scene .chat-panel {
+background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 252, 246, 0.76) 130px, rgba(255, 246, 240, 0.68) 100%);
+box-shadow:
+0 44px 110px var(--ny-card-shadow, rgba(30, 12, 10, 0.18)),
+0 12px 34px var(--ny-card-shadow-soft, rgba(30, 12, 10, 0.10)),
+inset 0 0 0 1px rgba(255, 255, 255, 0.95),
+inset 0 -40px 80px var(--ny-well-tint, rgba(224, 36, 60, 0.08));
+}
+
+/* Колодец чата сцены «Общение» (виджет bg). */
+html.ny-scene .chat-well {
+background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 252, 246, 0.76) 130px, rgba(255, 246, 240, 0.68) 100%);
+box-shadow:
+0 44px 110px var(--ny-card-shadow, rgba(30, 12, 10, 0.18)),
+0 12px 34px var(--ny-card-shadow-soft, rgba(30, 12, 10, 0.10)),
+inset 0 0 0 1px rgba(255, 255, 255, 0.95),
+inset 0 -40px 80px var(--ny-well-tint, rgba(224, 36, 60, 0.08));
+}
+
+/* ---------- Типографика и свечения ---------- */
+html.ny-scene .neon-text-pink {
+text-shadow: 0 4px 30px var(--ny-glow-red, rgba(224, 36, 60, 0.34));
+}
+
+html.ny-scene .accent-timer.timer-done {
+color: var(--ny-bg-green, #159a4e);
+text-shadow: 0 0 20px var(--ny-pulse-green, rgba(21, 154, 78, 0.70));
+}
+
+/* ---------- Пульсы: свои keyframes, привязанные только к скоупу ---------- */
+html.ny-scene .pulse-dot { animation: nyPulseRed 2s infinite; }
+html.ny-scene .pulse-dot.red-dot { animation: nyPulseRed 2s infinite; }
+html.ny-scene .pulse-dot.green-dot { animation: nyPulseGreen 2s infinite; }
+html.ny-scene .chat-placeholder-dot { animation: nyPulseGreen 2s infinite; }
+
+@keyframes nyPulseRed {
+0% { transform: scale(0.95); box-shadow: 0 0 0 0 var(--ny-pulse-red, rgba(224, 36, 60, 0.70)); }
+70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(224, 36, 60, 0); }
+100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(224, 36, 60, 0); }
+}
+
+@keyframes nyPulseGreen {
+0% { transform: scale(0.95); box-shadow: 0 0 0 0 var(--ny-pulse-green, rgba(21, 154, 78, 0.70)); }
+70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(21, 154, 78, 0); }
+100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(21, 154, 78, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+html.ny-scene .pulse-dot,
+html.ny-scene .pulse-dot.red-dot,
+html.ny-scene .pulse-dot.green-dot,
+html.ny-scene .chat-placeholder-dot { animation: none !important; }
+}

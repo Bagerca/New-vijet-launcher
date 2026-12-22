@@ -1,0 +1,168 @@
+/* ФАЙЛ: widgets/themes/newyear/frame.css */
+/* ФАЙЛ: widgets/themes/newyear/frame.css — v4
+* НОВОГОДНИЙ ДЕКОР РАМКИ: снежная шапка с обходом углов, мишура на кромках,
+* гирлянда с угловыми дугами и композиции в верхних углах.
+*
+* Геометрия и цвета приходят из data/themes/newyear.js.
+* Холсты гирлянды и снега шире контейнера на 2×56px — там живут углы,
+* поэтому overflow:visible обязателен, иначе композиции срежет.
+*
+* Анимации только CSS (opacity / transform): ни одного JS-таймера.
+* При выключении темы слой удаляется из DOM вместе со всеми анимациями.
+*/
+
+.ny-decor {
+position: absolute;
+inset: 0;
+pointer-events: none;
+z-index: 14; /* выше градиентного бортика (z2), ниже лисы (z15) */
+}
+
+/* ---------------- снежная шапка ---------------- */
+.ny-snow {
+position: absolute;
+top: -30px;
+left: -56px;
+width: calc(100% + 112px);
+height: auto;
+display: block;
+overflow: visible;
+filter: drop-shadow(0 3px 6px rgba(20, 60, 110, 0.28));
+}
+.ny-snowspark {
+opacity: 0.2;
+animation: nySnowSpark var(--dur, 3.4s) ease-in-out var(--d, 0s) infinite;
+}
+@keyframes nySnowSpark {
+0%, 100% { opacity: 0.15; }
+50% { opacity: 0.95; }
+}
+
+/* ---------------- гирлянда и углы ---------------- */
+.ny-garland {
+position: absolute;
+top: -20px;
+left: -56px;
+width: calc(100% + 112px);
+height: auto;
+display: block;
+overflow: visible;
+}
+.ny-halo {
+opacity: 0.05;
+animation: nyHalo var(--dur, 2.4s) ease-in-out var(--d, 0s) infinite;
+}
+.ny-lit {
+opacity: 0.16;
+animation: nyLit var(--dur, 2.4s) ease-in-out var(--d, 0s) infinite;
+}
+.ny-micro {
+opacity: 0.25;
+animation: nyMicro var(--dur, 1.7s) ease-in-out var(--d, 0s) infinite;
+}
+/* Бант качается вокруг узла. fill-box + проценты — единственный корректный
+   способ для правого угла: он живёт внутри зеркального <g>, и view-box-origin
+   указал бы на левый угол. */
+.ny-bow-sway {
+transform-box: fill-box;
+transform-origin: 50% 25%;
+animation: nyBowSway var(--dur, 5.4s) ease-in-out var(--d, 0s) infinite alternate;
+}
+/* Шары угла: шнур вертикальный, поэтому 50% 0 = точка крепления. */
+.ny-corner-bauble {
+transform-box: fill-box;
+transform-origin: 50% 0%;
+animation: nyBowSway var(--dur, 5.4s) ease-in-out var(--d, 0s) infinite alternate;
+}
+.ny-bhalo {
+opacity: 0.35;
+animation: nyBhalo 3.8s ease-in-out var(--d, 0s) infinite alternate;
+}
+@keyframes nyHalo {
+0%, 100% { opacity: 0.05; }
+42% { opacity: 0.95; }
+58% { opacity: 0.42; }
+}
+@keyframes nyLit {
+0%, 100% { opacity: 0.16; }
+42% { opacity: 1; }
+58% { opacity: 0.55; }
+}
+@keyframes nyMicro {
+0%, 100% { opacity: 0.22; }
+50% { opacity: 1; }
+}
+@keyframes nyBowSway {
+from { transform: rotate(-2.6deg); }
+to { transform: rotate(2.6deg); }
+}
+@keyframes nyBhalo {
+from { opacity: 0.22; }
+to { opacity: 0.6; }
+}
+
+/* ---------------- мишура ---------------- */
+.ny-tinsel {
+position: absolute;
+top: 40px;
+width: 84px;
+height: auto;
+display: block;
+overflow: visible;
+}
+.ny-tinsel-l { left: -40px; }
+.ny-tinsel-r { right: -40px; transform: scaleX(-1); }
+
+.ny-sway {
+transform-box: view-box;
+transform-origin: 34px 0;
+animation: nySway var(--dur, 8s) ease-in-out var(--d, 0s) infinite alternate;
+}
+.ny-fringe {
+opacity: 0.55;
+animation: nyFringe var(--dur, 3.6s) ease-in-out var(--d, 0s) infinite;
+}
+.ny-spark {
+transform-box: fill-box;
+transform-origin: center;
+opacity: 0;
+animation: nySpark var(--dur, 2.8s) ease-in-out var(--d, 0s) infinite;
+}
+/* Шары мишуры: шнур наклонный, точка крепления задана инлайном в координатах
+   viewBox самого SVG (зеркало applied на элементе, не на <g> — origin корректен). */
+.ny-bauble {
+transform-box: view-box;
+animation: nySwing var(--dur, 5.2s) ease-in-out var(--d, 0s) infinite alternate;
+}
+@keyframes nySway {
+from { transform: rotate(-0.7deg); }
+to { transform: rotate(0.7deg); }
+}
+@keyframes nyFringe {
+0%, 100% { opacity: 0.5; }
+45% { opacity: 1; }
+}
+@keyframes nySwing {
+from { transform: rotate(-3.2deg); }
+to { transform: rotate(3.2deg); }
+}
+@keyframes nySpark {
+0%, 100% { opacity: 0; transform: scale(0.3) rotate(0deg); }
+45% { opacity: 1; transform: scale(1.15) rotate(45deg); }
+70% { opacity: 0.15; transform: scale(0.6) rotate(80deg); }
+}
+
+/* ---------------- доступность ---------------- */
+@media (prefers-reduced-motion: reduce) {
+.ny-halo, .ny-lit, .ny-micro, .ny-bow-sway, .ny-corner-bauble, .ny-bhalo,
+.ny-sway, .ny-fringe, .ny-spark, .ny-bauble, .ny-snowspark {
+animation: none !important;
+}
+.ny-halo { opacity: 0.5; }
+.ny-lit { opacity: 0.9; }
+.ny-micro { opacity: 0.8; }
+.ny-fringe { opacity: 0.85; }
+.ny-spark { opacity: 0.5; }
+.ny-bhalo { opacity: 0.4; }
+.ny-snowspark { opacity: 0.6; }
+}

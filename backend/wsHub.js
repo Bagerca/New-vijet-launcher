@@ -1,19 +1,24 @@
-/* ФАЙЛ: backend/wsHub.js — v8
+// ФАЙЛ: backend/wsHub.js
+/* ФАЙЛ: backend/wsHub.js — v8.1
 * ШИНА. Конфиг НЕ пишется напрямую: единственный писатель — configManager,
 * рассылка изменений централизована в serverManager по событию 'change'.
 *
-* НОВОЕ В v8:
+* НОВОЕ В v8.1 (фикс потери удалений — «залипание» темы и гирлянды):
+*  • _flushConfigWrites коалесцирует ПУТИ (ops), а не объекты. Старая схема
+*    schema.merge({}, opsToObject(ops)) теряла null: удаление ключа в пустом
+*    аккумуляторе — no-op, сервер никогда не узнавал про delete. Из-за этого
+*    theme:null (откат новогодней темы) не доезжал до конфига: сервер хранил
+*    theme дальше, возвращал его полным снимком через remote-config-update,
+*    кнопка «залипала» на третьем клике, а гирлянда не гасла.
+*    Теперь пакет уходит как config.update(ops, { patch:true }) → applyPatch:
+*    null доезжает и удаляет ключ (паритет с schema.applyOps / configOps).
+*    Конфликтующие пути (предок/потомок) внутри пакета вычищаются —
+*    побеждает последняя запись, семантика предсказуема.
+*
+* СОХРАНЕНО ИЗ v8:
 *  • СИСТЕМНЫЕ КОМАНДЫ МОДЕРАТОРОВ ИЗ ЧАТА. CHAT_COMMAND с !refresh / !packcheck /
-*    !packupdate / !packrollback перехватывается шиной и исполняется НА СЕРВЕРЕ
-*    (единая точка исполнения — без дублей от 18 страниц виджетов).
-*    - !refresh [ids|all]      → SceneManager.refresh (кулдаун 5 с, плеер пропускается);
-*    - !packcheck / !packupdate → проверка релиза +.arm подтверждения (60 с);
-*    - !packupdate confirm     → применение пака (busy-флаг + кулдаун 30 с);
-*    - !packupdate cancel      → снять ожидание;
-*    - !packrollback           → откат к предыдущему паку.
-*    Результат уходит на экран приоритетной строкой тикера (TICKER_CUSTOM)
-*    и в журнал лаунчера (SYSTEM_NOTICE). Прогресс установки — PACK_PROGRESS.
-*    Гейт: только модераторы и стример (tags.mod / badges.broadcaster из TMI-релея).
+*    !packupdate / !packrollback перехватывается шиной и исполняется НА СЕРВЕРЕ.
+*    Гейт: только модераторы и стример (tags.mod / badges.broadcaster).
 *
 * СОХРАНЕНО ИЗ v7.1:
 *  • broadcastConfigChange: пустые ops → полный снимок proto-2 клиентам;
@@ -56,7 +61,7 @@ this._lastPackCheckAt = 0;
 this._bind();
 this._sweepTimer = setInterval(() => { this.registry.sweep(); this._sweepWidgets(); }, 3000);
 this._pingTimer = setInterval(() => this._keepalive(), 15000);
-console.log('[WS] Шина v8 поднята: патч-протокол + единый писатель конфига + системные команды чата');
+console.log('[WS] Шина v8.1 поднята: патч-протокол + единый писатель конфига + коалесцирование ops с сохранением null');
 }
 _bind() {
 this.wss.on('connection', (ws, req) => {
@@ -140,24 +145,46 @@ try { this.onRemoteConfig(config, { rev, ops }); }
 catch (e) { console.warn('[WS] onRemoteConfig упал:', e.message); }
 }
 }
+/**
+* Коалесцирование правок за 100 мс.
+* ВАЖНО: сливаем ПЛОСКИЕ ПУТИ, а не объекты. null — это удаление ключа,
+* и он обязан доехать до configManager.applyPatch. Слияние объектов в пустой
+* аккумулятор (старая реализация) молча съедало любые удаления.
+* legacy-пакеты {data} конвертируются в ops через schema.diff({}, data):
+* diff сохраняет null как значение, атомарные пути отдаёт целиком.
+*/
 _flushConfigWrites() {
 this._configTimer = null;
 const batch = this._pendingWrites;
 this._pendingWrites = [];
 if (batch.length === 0) return;
-let merged = {};
+const ops = {};
 const exclude = [];
 let baseRev = null;
+const assignOps = (map) => {
+if (!schema.isPlainObject(map)) return;
+for (const [pathStr, value] of Object.entries(map)) {
+// Последняя запись побеждает: убираем конфликтующие предков/потомков,
+// чтобы пакет не содержал одновременно 'theme' и 'theme.id'.
+for (const existing of Object.keys(ops)) {
+if (existing === pathStr || existing.startsWith(pathStr + '.') || pathStr.startsWith(existing + '.')) {
+delete ops[existing];
+}
+}
+ops[pathStr] = value;
+}
+};
 for (const item of batch) {
-if (item.data) merged = schema.merge(merged, item.data);
-if (item.ops) merged = schema.merge(merged, schema.opsToObject(item.ops));
+if (item.data) assignOps(schema.diff({}, item.data));
+if (item.ops) assignOps(item.ops);
 if (item.ws && !exclude.includes(item.ws)) exclude.push(item.ws);
 if (item.baseRev !== null) baseRev = baseRev === null ? item.baseRev : Math.min(baseRev, item.baseRev);
 }
 try {
 // baseRev носит информационный характер: решение о no-op принимает
 // configManager через diff, а не адаптер по совпадению ревизий.
-this.config.update(merged, { source: 'ws', exclude, baseRev });
+// patch:true → applyPatch(ops): null удаляет ключ (единая семантика алгебры).
+this.config.update(ops, { patch: true, source: 'ws', exclude, baseRev });
 this.broadcastQueue();
 } catch (e) {
 console.error('[WS] Пакет правок конфига не применён:', e.message);

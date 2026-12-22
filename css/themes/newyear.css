@@ -1,0 +1,105 @@
+/* ФАЙЛ: css/themes/newyear.css */
+/* ФАЙЛ: css/themes/newyear.css — v3
+* НОВОГОДНЯЯ ТЕМА ЛАУНЧЕРА: палитра «Красный + Зелёный».
+*
+* Файл подключается themeManager'ом всегда, но переопределения токенов ИНЕРТНЫ,
+* пока <html> не получит data-theme="newyear". Семантические цвета статусов
+* (success/danger/warning/info) сознательно не трогаем.
+*
+* ЗОЛОТО больше не задаёт акценты интерфейса — оно осталось только в декоре
+* (лампочки гирлянды, бусины мишуры, узел банта) и в искре кнопки темы.
+*
+* Контраст проверен: --ny-green на тёмном фоне сайдбара и под чёрным текстом
+* кнопок читается уверенно; для ховеров и «живых» элементов есть bright-вариант.
+* Палитра синхронизирована с data/themes/newyear.js.
+*/
+
+:root {
+--ny-red: #e0243c;
+--ny-red-bright: #ff4d63;
+--ny-red-dim: rgba(224, 36, 60, 0.15);
+--ny-red-glow: rgba(224, 36, 60, 0.32);
+
+--ny-green: #1fa855;
+--ny-green-bright: #34d17a;
+--ny-green-dim: rgba(31, 168, 85, 0.15);
+--ny-green-glow: rgba(31, 168, 85, 0.30);
+
+--ny-gold: #ffc857;
+--ny-gold-dim: rgba(255, 200, 87, 0.15);
+--ny-ice: #4cc9f0;
+--ny-snow: #fff3d6;
+--ny-pine: #0b3d20;
+}
+
+/* ================= ТОКЕНЫ ТЕМЫ (активны только с атрибутом) ================= */
+html[data-theme="newyear"] {
+--accent-primary: var(--ny-green);
+--accent-primary-dim: var(--ny-green-dim);
+--accent-glow: var(--ny-green-glow);
+--color-flash: rgba(31, 168, 85, 0.20);
+
+--accent-secondary: var(--ny-red);
+--accent-secondary-dim: var(--ny-red-dim);
+--accent-secondary-glow: var(--ny-red-glow);
+
+/* Фирменная кибер-лиса тоже в новогодней палитре */
+--brand-pink: var(--ny-red);
+--brand-pink-dim: var(--ny-red-dim);
+--brand-green: var(--ny-green-bright);
+}
+
+/* Ховеры кнопок в style.css зашиты под неон — приводим к палитре темы */
+html[data-theme="newyear"] .btn-primary:hover:not(:disabled) { background-color: var(--ny-green-bright); }
+html[data-theme="newyear"] .btn-accent:hover:not(:disabled) { background-color: var(--ny-red-bright); }
+
+/* ================= КНОПКА ТЕМЫ В ФУТЕРЕ САЙДБАРА ================= */
+/* Стили живут здесь (файл фичи) — css/components/sidebar.css не меняется */
+.sb-theme-btn {
+display: flex;
+align-items: center;
+gap: 8px;
+width: 100%;
+padding: 8px 10px;
+background: var(--bg-input);
+border: 1px dashed var(--border-hover);
+border-radius: var(--radius-sm);
+color: var(--text-secondary);
+font-family: inherit;
+font-size: 12px;
+font-weight: 700;
+cursor: pointer;
+transition: border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease, transform 0.15s ease;
+}
+.sb-theme-btn:hover {
+border-color: var(--ny-green);
+color: var(--text-primary);
+box-shadow: 0 0 12px var(--ny-green-dim);
+}
+.sb-theme-btn:active { transform: scale(0.98); }
+.sb-theme-btn:focus-visible { outline: 2px solid var(--ny-green-bright); outline-offset: 2px; }
+.sb-theme-btn.is-on {
+border-style: solid;
+border-color: var(--ny-red);
+background: linear-gradient(135deg, var(--ny-red-dim), var(--ny-green-dim));
+color: var(--text-primary);
+box-shadow: 0 0 14px var(--ny-red-dim);
+}
+.sb-theme-ic { font-size: 15px; line-height: 1; flex-shrink: 0; }
+.sb-theme-btn.is-on .sb-theme-ic { animation: sbThemeTwinkle 2.2s ease-in-out infinite; }
+.sb-theme-label { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@keyframes sbThemeTwinkle {
+0%, 100% { transform: scale(1); filter: none; }
+50% { transform: scale(1.14); filter: drop-shadow(0 0 6px var(--ny-gold)); }
+}
+
+/* Адаптив: icon-rail сайдбара (тот же брейкпоинт, что в sidebar.css) */
+@media (max-width: 1100px) {
+.sb-theme-btn { justify-content: center; padding: 8px 0; }
+.sb-theme-label { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+.sb-theme-btn, .sb-theme-btn.is-on .sb-theme-ic { animation: none !important; transition: none !important; }
+}

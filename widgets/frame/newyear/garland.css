@@ -1,0 +1,47 @@
+/* ФАЙЛ: widgets/frame/newyear/garland.css */
+/* ФАЙЛ: widgets/frame/newyear/garland.css — v1
+* Гирлянда поверх верхней кромки рамки. Только структура и анимация:
+* цвета приходят инлайном из data/themes/newyear.js (garland.js).
+* Мигание — чистый CSS: opacity ореола и колбы в противофазе яркости,
+* фаза каждой лампочки задана инлайном (--ny-delay / --ny-dur).
+* Никаких JS-таймеров: слой дешёв для OBS CEF и не течёт по памяти.
+*/
+
+.ny-garland {
+position: absolute;
+top: -16px;              /* провод драпируется поверх бортика рамки (12px) */
+left: 0;
+width: 100%;
+height: auto;
+z-index: 20;             /* выше градиентного бортика (z2), лиса (z15) внизу — не конфликтует */
+pointer-events: none;
+overflow: visible;
+display: block;
+}
+
+.ny-garland .ny-halo {
+opacity: 0.12;
+animation: nyHalo var(--ny-dur, 1.8s) ease-in-out var(--ny-delay, 0s) infinite;
+}
+
+.ny-garland .ny-core {
+opacity: 0.45;
+animation: nyCore var(--ny-dur, 1.8s) ease-in-out var(--ny-delay, 0s) infinite;
+}
+
+@keyframes nyHalo {
+0%, 100% { opacity: 0.12; }
+50% { opacity: 0.95; }
+}
+
+@keyframes nyCore {
+0%, 100% { opacity: 0.45; }
+50% { opacity: 1; }
+}
+
+/* Доступность: ровное свечение без мигания */
+@media (prefers-reduced-motion: reduce) {
+.ny-garland .ny-halo, .ny-garland .ny-core { animation: none !important; }
+.ny-garland .ny-halo { opacity: 0.5; }
+.ny-garland .ny-core { opacity: 1; }
+}
