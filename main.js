@@ -1,16 +1,20 @@
-/* ФАЙЛ: main.js — v6.2
- * ТОЧКА ВХОДА. Порядок старта: контракт конфига → единый парсер ссылок →
- * backend-модули → IPC → окно.
- *
- * НОВОЕ В v6.2 (Фаза C):
- *  • await youtube.init() до require серверных модулей: queueStore получает
- *    готовый ESM-парсер data/youtube.js и не дублирует regex.
- *
- * СОХРАНЕНО ИЗ v6.1: глобальные обработчики падений, деградация при сбое boot()
- * с понятными ошибками IPC вместо падения на null, проверка занятости порта.
- * СОХРАНЕНО ИЗ v5: await configManager.init(), save-config через serverManager,
- * синхронный flush на before-quit, single-instance lock, graceful EADDRINUSE.
- */
+// ФАЙЛ: main.js
+/* ФАЙЛ: main.js — v6.3
+* ТОЧКА ВХОДА. Порядок старта: контракт конфига → единый парсер ссылок →
+* backend-модули → IPC → окно.
+*
+* НОВОЕ В v6.3 (фаза 1 наблюдения):
+*  • IPC 'reset-metrics'. Кнопка «Сбросить счётчики» на экране
+*    «Производительность» была мертва: serverManager.resetMetrics() существовал,
+*    но моста в preload не было. Теперь обнуление работает и корректно
+*    возвращает ошибку через need(), если backend не поднялся.
+*
+* СОХРАНЕНО ИЗ v6.2: await youtube.init() до require серверных модулей.
+* СОХРАНЕНО ИЗ v6.1: глобальные обработчики падений, деградация при сбое boot()
+* с понятными ошибками IPC вместо падения на null, проверка занятости порта.
+* СОХРАНЕНО ИЗ v5: await configManager.init(), save-config через serverManager,
+* синхронный flush на before-quit, single-instance lock, graceful EADDRINUSE.
+*/
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -106,6 +110,7 @@ function need(mod, name) {
   }
   return mod;
 }
+
 function failResult(e) {
   return { status: 'error', message: (e && e.message) || String(e) };
 }
@@ -306,7 +311,7 @@ function registerIpc() {
   ipcMain.handle('pack-rollback', async () => {
     try {
       const result = await need(serverManager, 'Сервер').rollbackPack();
-      sendLog(result.success ? `Откат пака сцен → v${result.version}` : `Откат не выполнен: ${result.error}`, result.success ? 'success' : 'warn');
+      sendLog(result.success ? `Пак сцен откачен к v${result.version}` : `Откат не выполнен: ${result.error}`, result.success ? 'success' : 'warn');
       return result;
     } catch (e) {
       sendLog(`Откат не выполнен: ${e.message}`, 'error');
@@ -317,6 +322,19 @@ function registerIpc() {
   ipcMain.handle('scenes-refresh', async (event, payload) => {
     try { return await need(serverManager, 'Сервер').refreshScenes(payload || {}); }
     catch (e) { console.error('[IPC] scenes-refresh:', e.message); return { ok: false, message: e.message }; }
+  });
+
+  // === IPC: МЕТРИКИ ПРОИЗВОДИТЕЛЬНОСТИ ===
+  /** Обнуление счётчиков шины. Единственный писатель метрик — backend/metrics.js. */
+  ipcMain.handle('reset-metrics', () => {
+    try {
+      const metrics = need(serverManager, 'Сервер').resetMetrics();
+      console.log('[IPC] Счётчики метрик сброшены оператором');
+      return { status: 'ok', metrics };
+    } catch (e) {
+      console.error('[IPC] reset-metrics:', e.message);
+      return failResult(e);
+    }
   });
 
   // === IPC: РЕЖИМЫ СЦЕН ===
@@ -363,18 +381,15 @@ async function boot() {
     console.error('[BOOT] ВНИМАНИЕ: схема в режиме PASSTHROUGH. Конфиг сохраняется, но не нормализуется.');
     (status.schema.errors || []).forEach(e => console.error('[BOOT] ' + e));
   }
-
   // Единый парсер ссылок грузится ДО серверных модулей: queueStore берёт его синхронно.
   const yt = await require('./backend/utils/youtube').init();
   if (!yt.ok) console.error('[BOOT] Парсер YouTube недоступен — заказы и плейлист не будут распознаваться.');
-
   // Backend подключается ПОСЛЕ готовности контракта конфига.
   serverManager = require('./backend/serverManager');
   obsManager = require('./backend/obsManager');
   updateManager = require('./backend/updateManager');
   externalSources = require('./backend/externalSources');
   mediaCovers = require('./backend/mediaCovers');
-
   registerIpc();
   serverManager.startServers();
   serverManager.setRemoteUpdateCallback((newConfig) => {

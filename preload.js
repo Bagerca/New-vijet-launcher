@@ -1,5 +1,7 @@
-/* ФАЙЛ: preload.js — v3 (+ мост обложек своих медиа-карточек) */
+// ФАЙЛ: preload.js
+/* ФАЙЛ: preload.js — v4 (+ мост сброса метрик производительности) */
 const { contextBridge, ipcRenderer } = require('electron');
+
 contextBridge.exposeInMainWorld('obsAPI', {
   setup: (customPath) => ipcRenderer.invoke('setup-obs', customPath),
   selectObsPath: () => ipcRenderer.invoke('select-obs-path'),
@@ -25,6 +27,7 @@ contextBridge.exposeInMainWorld('obsAPI', {
   rollbackPack: () => ipcRenderer.invoke('pack-rollback'),
   onPackProgress: (callback) => ipcRenderer.on('pack-progress', (event, data) => callback(data)),
   refreshScenes: (payload) => ipcRenderer.invoke('scenes-refresh', payload),
+  resetMetrics: () => ipcRenderer.invoke('reset-metrics'),
   getCompositeStatus: () => ipcRenderer.invoke('composite-status'),
   assembleLayers: (customPath) => ipcRenderer.invoke('composite-assemble', customPath),
   disassembleLayers: (customPath) => ipcRenderer.invoke('composite-disassemble', customPath),

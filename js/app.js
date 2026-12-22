@@ -1,17 +1,15 @@
-/* ФАЙЛ: js/app.js — v5.2
+// ФАЙЛ: js/app.js
+/* ФАЙЛ: js/app.js — v5.3
 * ТОЧКА ВХОДА RENDERER. Маршруты, живой сайдбар, мосты IPC, глобальная диагностика.
 *
-* НОВОЕ В v5.2:
-*  • Журнал лаунчера принимает SYSTEM_NOTICE — результаты системных команд
-*    модераторов из чата (!refresh / !packcheck / !packupdate / !packrollback).
-*  • PACK_PROGRESS из чата двигает тот же прогресс-бар пака, что и IPC-обновление.
-*  • PACK_CHECK_RESULT (origin: chat) синхронизирует карточку пака на Дашборде.
+* НОВОЕ В v5.3: маршрут #/perf — экран «Производительность» (фаза 0 оптимизации).
+* Экран сам опрашивает /api/ping и сам снимает подписки при уходе — app.js
+* только регистрирует маршрут, никакой новой фоновой работы не появилось.
 *
-* СОХРАНЕНО ИЗ v5.1:
-*  • Пробник OBS: интервал 10 с, не работает в свёрнутом окне, таймаут 3 с.
-*  • Глобальные window.onerror / unhandledrejection со спам-лимитом.
-*  • Карта редиректов, error-boundary экрана, favicon из icon-пака,
-*    window.store для DevTools, фоновые проверки обновлений, подписка сайдбара.
+* СОХРАНЕНО ИЗ v5.2: SYSTEM_NOTICE / PACK_PROGRESS / PACK_CHECK_RESULT из чата.
+* СОХРАНЕНО ИЗ v5.1: пробник OBS (10 с, не работает в свёрнутом окне),
+* глобальные обработчики ошибок, карта редиректов, error-boundary экрана,
+* favicon из icon-пака, window.store для DevTools, фоновые проверки обновлений.
 */
 import { store, Store } from './store.js';
 import { Router } from './router.js';
@@ -22,13 +20,15 @@ import { WidgetsV2View } from './views/widgetsV2View.js';
 import { RemoteView } from './views/remoteView.js';
 import { SettingsView } from './views/settingsView.js';
 import { GuideView } from './views/guideView.js';
+import { PerfView } from './views/perfView.js';
 const appContainer = document.getElementById('app');
 const routes = {
 '#/home': HomeView,
 '#/widgets-v2': WidgetsV2View,
 '#/remote': RemoteView,
 '#/settings': SettingsView,
-'#/guide': GuideView
+'#/guide': GuideView,
+'#/perf': PerfView
 };
 /** Удалённые маршруты → актуальные. Старые закладки не ломаются. */
 const redirects = {

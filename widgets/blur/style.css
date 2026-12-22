@@ -1,4 +1,20 @@
-/* ФАЙЛ: widgets/blur/style.css — v2 (локальные шрифты; 100% непрозрачная заглушка сохранена) */
+/* ФАЙЛ: widgets/blur/style.css */
+/* ФАЙЛ: widgets/blur/style.css — v3 (анимации только при включённой заглушке)
+*
+* ЧТО ИСПРАВЛЕНО ПРОТИВ v2:
+*   securityScan и blurLockPulse были объявлены БЕЗ привязки к .blur-active.
+*   Заглушка выключена (opacity: 0), но обе анимации продолжали крутиться:
+*     • securityScan — transform на псевдоэлементе 1920×324 внутри слоя 1920×1080;
+*     • blurLockPulse — box-shadow, то есть перерисовка каждый кадр.
+*   Замер зонда показал BLUR_STATE → anims 2 при enabled:false. Это чистая
+*   потеря: процесс CEF не уходил в покой, хотя на экране ничего не было.
+*
+*   Теперь анимации объявлены ТОЛЬКО под #screen-blur-overlay.blur-active.
+*   Выключенная заглушка = 0 анимаций, 0 слоёв, 0 работы композитора.
+*   Визуал включённого режима не изменился ни на пиксель.
+*
+* 100% непрозрачность заглушки сохранена — это её главное свойство.
+*/
 @import url('../shared/fonts.css');
 
 :root {
@@ -27,6 +43,7 @@ body {
   transition: opacity 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
   background: transparent;
 }
+
 #screen-blur-overlay.blur-active {
   opacity: 1;
   pointer-events: all; /* Блокируем случайные клики */
@@ -50,20 +67,30 @@ body {
   z-index: 1;
   overflow: hidden;
 }
-/* Эффект сканирующей линии (Security Scan) */
+
+/* Эффект сканирующей линии (Security Scan).
+   Геометрия объявлена всегда, ДВИЖЕНИЕ — только под .blur-active (ниже). */
 .blur-pattern::after {
   content: '';
   position: absolute;
   top: -20%; left: 0;
   width: 100%; height: 30%;
   background: linear-gradient(to bottom, transparent, rgba(var(--blur-rgb), 0.08), transparent);
-  animation: securityScan 5s linear infinite;
 }
+
+#screen-blur-overlay.blur-active .blur-pattern { opacity: 1; }
+
+/* Скан-линия живёт только пока заглушка на экране.
+   will-change тоже scoped: слой создаётся на время показа и убирается после. */
+#screen-blur-overlay.blur-active .blur-pattern::after {
+  animation: securityScan 5s linear infinite;
+  will-change: transform;
+}
+
 @keyframes securityScan {
   0% { transform: translateY(-100vh); }
   100% { transform: translateY(200vh); }
 }
-#screen-blur-overlay.blur-active .blur-pattern { opacity: 1; }
 
 /* ==============================================
    ЦЕНТРАЛЬНАЯ КАРТОЧКА БЛОКИРОВКИ
@@ -86,11 +113,14 @@ body {
   transform: translateY(40px) scale(0.95);
   transition: all 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
+
 #screen-blur-overlay.blur-active .blur-card {
   transform: translateY(0) scale(1);
 }
 
-/* Круг с неоновой иконкой замка */
+/* Круг с неоновой иконкой замка.
+   Пульс — только под .blur-active: box-shadow анимируется перерисовкой,
+   в выключенном состоянии он не нужен и не должен держать процесс awake. */
 .blur-icon-wrapper {
   width: 72px; height: 72px;
   display: flex; align-items: center; justify-content: center;
@@ -98,8 +128,12 @@ body {
   border-radius: 50%;
   border: 2px solid rgb(var(--blur-rgb));
   box-shadow: 0 0 30px rgba(var(--blur-rgb), 0.4), inset 0 0 20px rgba(var(--blur-rgb), 0.4);
+}
+
+#screen-blur-overlay.blur-active .blur-icon-wrapper {
   animation: blurLockPulse 2s infinite alternate ease-in-out;
 }
+
 .blur-icon-wrapper svg {
   width: 36px; height: 36px;
   color: rgb(var(--blur-rgb));
@@ -112,6 +146,7 @@ body {
   flex-direction: column;
   gap: 6px;
 }
+
 .blur-title {
   font-size: 28px;
   font-weight: 900;
@@ -120,6 +155,7 @@ body {
   text-transform: uppercase;
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8), 0 0 20px rgba(var(--blur-rgb), 0.4);
 }
+
 .blur-subtitle {
   font-size: 15px;
   font-weight: 700;
@@ -131,4 +167,13 @@ body {
 @keyframes blurLockPulse {
   0% { transform: scale(1); box-shadow: 0 0 20px rgba(var(--blur-rgb), 0.2), inset 0 0 10px rgba(var(--blur-rgb), 0.2); }
   100% { transform: scale(1.1); box-shadow: 0 0 50px rgba(var(--blur-rgb), 0.7), inset 0 0 30px rgba(var(--blur-rgb), 0.5); }
+}
+
+/* Доступность: заглушка остаётся непрозрачной, но без движения. */
+@media (prefers-reduced-motion: reduce) {
+  #screen-blur-overlay,
+  .blur-pattern,
+  .blur-card { transition: none !important; }
+  #screen-blur-overlay.blur-active .blur-pattern::after,
+  #screen-blur-overlay.blur-active .blur-icon-wrapper { animation: none !important; }
 }

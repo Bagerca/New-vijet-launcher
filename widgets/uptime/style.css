@@ -1,167 +1,190 @@
-/* ФАЙЛ: widgets/uptime/style.css — v7
+/* ФАЙЛ: widgets/uptime/style.css */
+/* ФАЙЛ: widgets/uptime/style.css — v8
 * ЕДИНЫЙ ДИЗАЙН-ЯЗЫК СО ШКАЛОЙ ЦЕЛИ + МЯГКИЕ УГЛЫ БЕГУЩЕЙ СТРОКИ.
 *
-* Геометрия как у ticker: внешний радиус 12px (пропорция 14/54 от высоты),
-* трек 8px, плашка времени и бейдж точки 8px. Высота 46px, ширина 280px —
-* источник OBS остаётся 300×100, манифест не меняется.
+* ЧТО ИСПРАВЛЕНО ПРОТИВ v7 (пункт D оптимизации):
+*   1. Полоски переехали с background-position на transform.
+*      Было: animation анимировала background-position → ПЕРЕРИСОВКА
+*      каждого кадра, композитор не помогал. Стало: псевдоэлемент шире
+*      трека ровно на один период тайла (40px) и сдвигается translate3d
+*      на этот же период — рисунок совпадает сам с собой, шов не виден,
+*      работу делает композитор. Скорость и направление прежние: 40px/с вправо.
+*   2. Анимация объявлена ТОЛЬКО под .is-live. В оффлайне полоски были
+*      невидимы (opacity: 0), но цикл всё равно крутился — замер зонда
+*      показал UPTIME_STATE → anims 1 при выключенном эфире. Теперь 0.
 *
-* Заливка трека = состояние эфира:
-*   В ЭФИРЕ — градиент акцента + бегущие полоски (как у goal);
-*   ОФФЛАЙН — приглушённая серая заливка, без анимации.
-*
-* Все цвета — локальные токены. Акцент прилетает из конфига через script.js
-* (--uptime-accent / --uptime-accent-rgb), bright-оттенок считает color-mix.
-* Логика не тронута: классы is-live / is-offline / hidden ставит script.js. */
+* Геометрия не изменилась: высота 46px, ширина 280px, источник OBS 300×100.
+* Логика не тронута: классы is-live / is-offline / hidden ставит script.js.
+*/
 @import url('../shared/fonts.css');
 
 :root {
---uptime-accent: #ff0050;
---uptime-accent-rgb: 255, 0, 80;
---uptime-accent-bright: color-mix(in srgb, var(--uptime-accent) 85%, white);
---uptime-offline: #8a8f98;
---uptime-offline-bright: #b9bec7;
---uptime-glass: rgba(255, 255, 255, 0.9);
---uptime-glass-border: #ffffff;
---uptime-track-bg: rgba(0, 0, 0, 0.04);
---uptime-pill-bg: rgba(255, 255, 255, 0.7);
---uptime-pill-border: rgba(255, 255, 255, 0.8);
---uptime-badge-bg: #ffffff;
---uptime-ink: #1c1c1e;
---uptime-ink-strong: #111111;
---uptime-stripe: rgba(255, 255, 255, 0.15);
---uptime-radius: 12px;
---uptime-track-radius: 8px;
---uptime-chip-radius: 8px;
+  --uptime-accent: #ff0050;
+  --uptime-accent-rgb: 255, 0, 80;
+  --uptime-accent-bright: color-mix(in srgb, var(--uptime-accent) 85%, white);
+  --uptime-offline: #8a8f98;
+  --uptime-offline-bright: #b9bec7;
+  --uptime-glass: rgba(255, 255, 255, 0.9);
+  --uptime-glass-border: #ffffff;
+  --uptime-track-bg: rgba(0, 0, 0, 0.04);
+  --uptime-pill-bg: rgba(255, 255, 255, 0.7);
+  --uptime-pill-border: rgba(255, 255, 255, 0.8);
+  --uptime-badge-bg: #ffffff;
+  --uptime-ink: #1c1c1e;
+  --uptime-ink-strong: #111111;
+  --uptime-stripe: rgba(255, 255, 255, 0.15);
+  --uptime-radius: 12px;
+  --uptime-track-radius: 8px;
+  --uptime-chip-radius: 8px;
+  /* Период тайла полосок. Сдвиг анимации обязан совпадать с ним. */
+  --uptime-stripe-tile: 40px;
 }
 
 body {
-margin: 0; padding: 0; width: 100vw; height: 100vh;
-box-sizing: border-box; overflow: hidden; background: transparent;
-font-family: var(--font-display, sans-serif);
-display: flex; align-items: center; justify-content: center;
+  margin: 0; padding: 0; width: 100vw; height: 100vh;
+  box-sizing: border-box; overflow: hidden; background: transparent;
+  font-family: var(--font-display, sans-serif);
+  display: flex; align-items: center; justify-content: center;
 }
 
 /* ================= КАПСУЛА (метрики goal, ширина 280, углы ticker) ================= */
 #uptime-container {
-position: relative;
-width: 280px;
-height: 46px;
-z-index: 45;
-/* Заливка по умолчанию — оффлайн; is-live переключает токены на акцент. */
---fill-a: var(--uptime-offline);
---fill-b: var(--uptime-offline-bright);
-transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
-opacity: 1; transform: translateY(0) scale(1);
+  position: relative;
+  width: 280px;
+  height: 46px;
+  z-index: 45;
+  /* Заливка по умолчанию — оффлайн; is-live переключает токены на акцент. */
+  --fill-a: var(--uptime-offline);
+  --fill-b: var(--uptime-offline-bright);
+  transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  opacity: 1; transform: translateY(0) scale(1);
 }
+
 #uptime-container.hidden { opacity: 0; transform: translateY(20px) scale(0.9); pointer-events: none; }
 #uptime-container.is-live { --fill-a: var(--uptime-accent); --fill-b: var(--uptime-accent-bright); }
 
 /* Белое стекло — один в один с .goal-light-glass. */
 .up-glass {
-position: relative; width: 100%; height: 100%;
-border-radius: var(--uptime-radius);
-background: var(--uptime-glass);
-backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px);
-border: 1px solid var(--uptime-glass-border);
-box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(0, 0, 0, 0.04);
+  position: relative; width: 100%; height: 100%;
+  border-radius: var(--uptime-radius);
+  background: var(--uptime-glass);
+  backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px);
+  border: 1px solid var(--uptime-glass-border);
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(0, 0, 0, 0.04);
 }
 
 /* Трек — один в один с .goal-track (inset 4px). */
 .up-track {
-position: absolute; top: 4px; left: 4px; right: 4px; bottom: 4px;
-border-radius: var(--uptime-track-radius);
-background: var(--uptime-track-bg);
-box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.06);
-overflow: hidden;
+  position: absolute; top: 4px; left: 4px; right: 4px; bottom: 4px;
+  border-radius: var(--uptime-track-radius);
+  background: var(--uptime-track-bg);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.06);
+  overflow: hidden;
 }
 
 /* Заливка на всю ширину: у таймера нет прогресса — заливка кодирует состояние. */
 .up-fill {
-position: relative; height: 100%; width: 100%;
-border-radius: var(--uptime-track-radius); overflow: hidden;
-background: linear-gradient(90deg, var(--fill-a), var(--fill-b));
-box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.4), inset 0 -2px 4px rgba(0, 0, 0, 0.1);
+  position: relative; height: 100%; width: 100%;
+  border-radius: var(--uptime-track-radius); overflow: hidden;
+  background: linear-gradient(90deg, var(--fill-a), var(--fill-b));
+  box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.4), inset 0 -2px 4px rgba(0, 0, 0, 0.1);
 }
 
-/* Полоски как у goal (тот же паттерн и скорость), но бегут только в эфире. */
+/* Полоски: слой шире трека на один тайл слева, едет вправо на один тайл.
+   Лишнее обрезает overflow:hidden родителя. Геометрия покрытия:
+   при t=0 слой [-40, W], при t=40 слой [0, W+40] — трек [0, W] закрыт всегда. */
 .up-fill::before {
-content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
-background-image: linear-gradient(-45deg,
-var(--uptime-stripe) 25%, transparent 25%, transparent 50%,
-var(--uptime-stripe) 50%, var(--uptime-stripe) 75%, transparent 75%, transparent);
-background-size: 40px 40px;
-animation: panStripesPerfect 1s linear infinite;
-opacity: 0; transition: opacity 0.4s ease;
+  content: '';
+  position: absolute;
+  top: 0; bottom: 0;
+  left: calc(var(--uptime-stripe-tile) * -1);
+  width: calc(100% + var(--uptime-stripe-tile));
+  background-image: linear-gradient(-45deg,
+    var(--uptime-stripe) 25%, transparent 25%, transparent 50%,
+    var(--uptime-stripe) 50%, var(--uptime-stripe) 75%, transparent 75%, transparent);
+  background-size: var(--uptime-stripe-tile) var(--uptime-stripe-tile);
+  opacity: 0;
+  transition: opacity 0.4s ease;
 }
-#uptime-container.is-live .up-fill::before { opacity: 1; }
+
+/* Движение только в эфире: оффлайн = 0 анимаций, 0 работы композитора. */
+#uptime-container.is-live .up-fill::before {
+  opacity: 1;
+  animation: upStripesSlide 1s linear infinite;
+  will-change: transform;
+}
 
 /* Контент поверх заливки — паддинги как у .goal-content. */
 .up-content {
-position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-z-index: 2; display: flex; justify-content: space-between; align-items: center;
-padding: 0 6px 0 16px; box-sizing: border-box;
+  position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+  z-index: 2; display: flex; justify-content: space-between; align-items: center;
+  padding: 0 6px 0 16px; box-sizing: border-box;
 }
 
 .up-label { display: flex; align-items: center; gap: 8px; min-width: 0; }
 
 /* Белый бейдж — аналог .goal-icon (14 + 2×6 = 26px), скруглённый квадрат. */
 .up-icon {
-width: 14px; height: 14px; flex-shrink: 0; padding: 6px;
-background: var(--uptime-badge-bg); border-radius: var(--uptime-chip-radius);
-box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.05);
-display: flex; align-items: center; justify-content: center;
+  width: 14px; height: 14px; flex-shrink: 0; padding: 6px;
+  background: var(--uptime-badge-bg); border-radius: var(--uptime-chip-radius);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.05);
+  display: flex; align-items: center; justify-content: center;
 }
+
 .up-dot {
-width: 10px; height: 10px; border-radius: 50%;
-background: var(--uptime-offline);
-transition: background 0.3s ease, box-shadow 0.3s ease;
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--uptime-offline);
+  transition: background 0.3s ease, box-shadow 0.3s ease;
 }
 
 /* Типографика подписи — один в один с .goal-label span. */
 .up-live-text {
-font-size: 13px; font-weight: 800; color: var(--uptime-ink);
-text-transform: uppercase; letter-spacing: 1.5px; margin-top: 1px;
-white-space: nowrap; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
+  font-size: 13px; font-weight: 800; color: var(--uptime-ink);
+  text-transform: uppercase; letter-spacing: 1.5px; margin-top: 1px;
+  white-space: nowrap; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
 }
 
 /* Белая плашка времени — аналог .goal-stats. */
 .up-stats {
-display: flex; align-items: baseline; flex-shrink: 0;
-background: var(--uptime-pill-bg);
-border: 1px solid var(--uptime-pill-border);
-padding: 4px 14px; border-radius: var(--uptime-chip-radius);
-box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
-backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  display: flex; align-items: baseline; flex-shrink: 0;
+  background: var(--uptime-pill-bg);
+  border: 1px solid var(--uptime-pill-border);
+  padding: 4px 14px; border-radius: var(--uptime-chip-radius);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
 }
+
 .up-time {
-font-size: 20px; font-weight: 900; color: var(--uptime-ink-strong);
-font-variant-numeric: tabular-nums; letter-spacing: 0.5px; line-height: 1.1;
+  font-size: 20px; font-weight: 900; color: var(--uptime-ink-strong);
+  font-variant-numeric: tabular-nums; letter-spacing: 0.5px; line-height: 1.1;
 }
 
 /* ================= СОСТОЯНИЕ: В ЭФИРЕ ================= */
 #uptime-container.is-live .up-dot {
-background: var(--uptime-accent);
-box-shadow: 0 0 8px var(--uptime-accent);
-animation: upPulse 1.5s infinite alternate ease-in-out;
+  background: var(--uptime-accent);
+  box-shadow: 0 0 8px var(--uptime-accent);
+  animation: upPulse 1.5s infinite alternate ease-in-out;
 }
 
 /* ================= СОСТОЯНИЕ: ОФФЛАЙН ================= */
 #uptime-container.is-offline .up-dot {
-background: var(--uptime-offline);
-box-shadow: none;
-animation: none;
+  background: var(--uptime-offline);
+  box-shadow: none;
+  animation: none;
 }
 
 @keyframes upPulse {
-0% { opacity: 0.3; transform: scale(0.8); }
-100% { opacity: 1; transform: scale(1.2); }
+  0% { opacity: 0.3; transform: scale(0.8); }
+  100% { opacity: 1; transform: scale(1.2); }
 }
-@keyframes panStripesPerfect {
-0% { background-position: 0 0; }
-100% { background-position: 40px 0; }
+
+/* Сдвиг ровно на один тайл — конец кадра совпадает с началом, шва нет. */
+@keyframes upStripesSlide {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(var(--uptime-stripe-tile), 0, 0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-.up-fill::before, .up-dot { animation: none !important; }
-#uptime-container { transition: none; }
+  .up-fill::before, .up-dot { animation: none !important; }
+  #uptime-container { transition: none; }
 }
