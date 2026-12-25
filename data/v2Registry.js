@@ -1,5 +1,6 @@
-/* ФАЙЛ: data/v2Registry.js — v11 (реестр дашбордов; миграционные хелперы удалены вместе с Оверлеями 1.0) */
-/**
+// ФАЙЛ: data/v2Registry.js
+/* ФАЙЛ: data/v2Registry.js — v12 (выведены дашборды alerts / shoutout / tts / particles)
+*
 * Единственный источник правды о дашбордах «Оверлеев».
 * Его читает js/views/widgetsV2View.js (навигация и загрузка модулей).
 *
@@ -8,42 +9,38 @@
 * и он появится в навигации и счётчике модулей.
 */
 const RAW_DASHBOARDS = [
-{ id: 'player', ownParams: ['demo'], covers: [{ id: 'player', label: 'Медиаплеер' }] },
-{ id: 'media', ownParams: ['cat', 'sort'], covers: [{ id: 'media', label: 'Карточка активности' }] },
-{ id: 'socials', ownParams: [], covers: [{ id: 'socials', label: 'Ротатор соцсетей' }] },
-{ id: 'deaths', ownParams: [], covers: [{ id: 'deaths', label: 'Счётчик смертей' }] },
-{ id: 'chat', ownParams: ['view'], covers: [{ id: 'chat', label: 'Чат Twitch' }] },
-{
-id: 'frame',
-ownParams: [],
-covers: [
-{ id: 'frame', label: 'Рамка вебки' },
-{ id: 'pet', label: 'Лиса-питомец' }
-]
-},
-{ id: 'alerts', ownParams: [], covers: [{ id: 'alerts', label: 'Оповещения' }] },
-{ id: 'uptime', ownParams: [], covers: [{ id: 'uptime', label: 'Таймер стрима' }] },
-{ id: 'goal', ownParams: [], covers: [{ id: 'goal', label: 'Шкала цели' }] },
-{ id: 'ticker', ownParams: [], covers: [{ id: 'ticker', label: 'Бегущая строка' }] },
-{ id: 'blur', ownParams: [], covers: [{ id: 'blur', label: 'Приватный режим' }] },
-{ id: 'shoutout', ownParams: [], covers: [{ id: 'shoutout', label: 'Реклама стримера' }] },
-{ id: 'emotes', ownParams: [], covers: [{ id: 'emotes', label: 'Летящие смайлы' }] },
-{ id: 'tts', ownParams: [], covers: [{ id: 'tts', label: 'Озвучка чата' }] },
-{ id: 'particles', ownParams: [], covers: [{ id: 'particles', label: 'Неоновые частицы' }] },
-{ id: 'startscreen', ownParams: ['view', 'guides'], covers: [{ id: 'startscreen', label: 'Экран начала' }] },
-{ id: 'endscreen', ownParams: ['view', 'guides'], covers: [{ id: 'endscreen', label: 'Экран завершения' }] }
+  { id: 'player', ownParams: ['demo'], covers: [{ id: 'player', label: 'Медиаплеер' }] },
+  { id: 'media', ownParams: ['cat', 'sort'], covers: [{ id: 'media', label: 'Карточка активности' }] },
+  { id: 'socials', ownParams: [], covers: [{ id: 'socials', label: 'Ротатор соцсетей' }] },
+  { id: 'deaths', ownParams: [], covers: [{ id: 'deaths', label: 'Счётчик смертей' }] },
+  { id: 'chat', ownParams: ['view'], covers: [{ id: 'chat', label: 'Чат Twitch' }] },
+  {
+    id: 'frame',
+    ownParams: [],
+    covers: [
+      { id: 'frame', label: 'Рамка вебки' },
+      { id: 'pet', label: 'Лиса-питомец' }
+    ]
+  },
+  { id: 'uptime', ownParams: [], covers: [{ id: 'uptime', label: 'Таймер стрима' }] },
+  { id: 'goal', ownParams: [], covers: [{ id: 'goal', label: 'Шкала цели' }] },
+  { id: 'ticker', ownParams: [], covers: [{ id: 'ticker', label: 'Бегущая строка' }] },
+  { id: 'blur', ownParams: [], covers: [{ id: 'blur', label: 'Приватный режим' }] },
+  { id: 'emotes', ownParams: [], covers: [{ id: 'emotes', label: 'Летящие смайлы' }] },
+  { id: 'startscreen', ownParams: ['view', 'guides'], covers: [{ id: 'startscreen', label: 'Экран начала' }] },
+  { id: 'endscreen', ownParams: ['view', 'guides'], covers: [{ id: 'endscreen', label: 'Экран завершения' }] }
 ];
 
 export const V2_DASHBOARDS = RAW_DASHBOARDS.map((d) => {
-const id = String(d.id || '').toLowerCase();
-const covers = (Array.isArray(d.covers) && d.covers.length ? d.covers : [{ id, label: id }])
-.map(c => ({ id: String(c.id || '').toLowerCase(), label: String(c.label || c.id) }))
-.filter(c => Boolean(c.id));
-return {
-id,
-ownParams: Array.isArray(d.ownParams) ? d.ownParams.slice() : [],
-covers
-};
+  const id = String(d.id || '').toLowerCase();
+  const covers = (Array.isArray(d.covers) && d.covers.length ? d.covers : [{ id, label: id }])
+    .map(c => ({ id: String(c.id || '').toLowerCase(), label: String(c.label || c.id) }))
+    .filter(c => Boolean(c.id));
+  return {
+    id,
+    ownParams: Array.isArray(d.ownParams) ? d.ownParams.slice() : [],
+    covers
+  };
 }).filter(d => Boolean(d.id));
 
 export const V2_IDS = V2_DASHBOARDS.map(d => d.id);

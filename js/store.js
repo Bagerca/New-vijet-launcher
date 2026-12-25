@@ -1,21 +1,24 @@
-/* ФАЙЛ: js/store.js — v5 (патч-протокол proto 2: единый писатель на сервере, ревизии, ACK)
- *
- * ЧТО ИЗМЕНИЛОСЬ ПО СРАВНЕНИЮ С v4.3:
- *  • Запись конфига — только изменённые пути (UPDATE_CONFIG { patch, baseRev }),
- *    а не весь объект. Потерять чужие ключи стало невозможно, трафик упал на порядок.
- *  • Приём CONFIG_PATCH / CONFIG_ACK / SERVER_HELLO; отслеживание ревизии (rev).
- *    Разрыв ревизий → автоматический запрос полного снимка (CONFIG_REQUEST).
- *  • Полный снимок на входе (getConfig при старте, IPC-пуш) применяется как
- *    синхронизация и НЕ порождает запись — раньше это был скрытый шторм на старте.
- *  • Один сокет, backoff с jitter, периодический hello (иначе сервер вычистит из реестра).
- *  • Атомарные пути и версия протокола берутся из data/configContract.js.
- *
- * Публичный API сохранён полностью: getState/state, setState, subscribe, onAction,
- * updateConfig, syncFromRemote, resetWidgetToDefaults, broadcastAction, addLog,
- * clearLogs, notify, setUpdateInfo, setPackInfo, setCompositeInfo,
- * ensureConnection, isServerOnline.
- */
-
+// ФАЙЛ: js/store.js
+/* ФАЙЛ: js/store.js — v5.1 (патч-протокол proto 2; QUIET_ACTIONS очищен от выведенных виджетов)
+*
+* ЧТО ИЗМЕНИЛОСЬ ПО СРАВНЕНИЮ С v4.3:
+*  • Запись конфига — только изменённые пути (UPDATE_CONFIG { patch, baseRev }),
+*    а не весь объект. Потерять чужие ключи стало невозможно, трафик упал на порядок.
+*  • Приём CONFIG_PATCH / CONFIG_ACK / SERVER_HELLO; отслеживание ревизии (rev).
+*    Разрыв ревизий → автоматический запрос полного снимка (CONFIG_REQUEST).
+*  • Полный снимок на входе (getConfig при старте, IPC-пуш) применяется как
+*    синхронизация и НЕ порождает запись — раньше это был скрытый шторм на старте.
+*  • Один сокет, backoff с jitter, периодический hello (иначе сервер вычистит из реестра).
+*  • Атомарные пути и версия протокола берутся из data/configContract.js.
+*
+* v5.1: из QUIET_ACTIONS убраны *_REQUEST_STATE виджетов alerts/shoutout/tts/particles —
+* они выведены из пака. Поведение остальных подписок не изменилось.
+*
+* Публичный API сохранён полностью: getState/state, setState, subscribe, onAction,
+* updateConfig, syncFromRemote, resetWidgetToDefaults, broadcastAction, addLog,
+* clearLogs, notify, setUpdateInfo, setPackInfo, setCompositeInfo,
+* ensureConnection, isServerOnline.
+*/
 import { widgetsManifest } from '../data/widgetsManifest.js';
 import { PROTOCOL_VERSION } from '../data/configContract.js';
 import {
@@ -26,11 +29,10 @@ import {
 const QUIET_ACTIONS = new Set([
   'REQUEST_PLAYER_SYNC', 'REQUEST_SYNC_STATE',
   'WIDGET_ROSTER_REQUEST',
-  'ALERTS_REQUEST_STATE', 'CHAT_REQUEST_STATE',
+  'CHAT_REQUEST_STATE',
   'DEATHS_REQUEST_STATE', 'SOCIALS_REQUEST_STATE', 'FRAME_REQUEST_STATE',
   'UPTIME_REQUEST_STATE', 'GOAL_REQUEST_STATE', 'TICKER_REQUEST_STATE',
-  'BLUR_REQUEST_STATE', 'SHOUTOUT_REQUEST_STATE', 'EMOTES_REQUEST_STATE',
-  'TTS_REQUEST_STATE', 'PARTICLES_REQUEST_STATE',
+  'BLUR_REQUEST_STATE', 'EMOTES_REQUEST_STATE',
   'STARTSCREEN_REQUEST_STATE', 'ENDSCREEN_REQUEST_STATE',
   'COMPOSITE_STATE', 'COMPOSITE_REFRESH_DONE'
 ]);
@@ -62,9 +64,9 @@ export const PACK_DEFAULTS = {
 };
 
 /**
- * Режимы сцен. mode: 'split' (18 отдельных источников) | 'layers' (композиты).
- * busy — флаг бэкенда, isWorking — локальный флаг ожидания IPC-ответа.
- */
+* Режимы сцен. mode: 'split' (отдельные источники) | 'layers' (композиты).
+* busy — флаг бэкенда, isWorking — локальный флаг ожидания IPC-ответа.
+*/
 export const COMPOSITE_DEFAULTS = {
   supported: true,
   mode: 'split',
@@ -87,7 +89,6 @@ export class Store {
     this.ACTION_KEY = 'stream_pack_action';
     this.PROTO = PROTOCOL_VERSION;
     this.instanceId = 'launcher-' + Math.random().toString(36).slice(2, 9);
-
     this.state = {
       isProcessing: false,
       obsStatus: 'disconnected',
@@ -102,25 +103,20 @@ export class Store {
       compositeInfo: { ...COMPOSITE_DEFAULTS },
       isElectronEnv: typeof window !== 'undefined' && Boolean(window.obsAPI)
     };
-
     this.listeners = new Set();
     this.actionListeners = new Set();
-
     this.ws = null;
     this._retry = RETRY_MIN_MS;
     this._timer = null;
     this._helloTimer = null;
     this._wasOnline = false;
     this._serverProto = 1;
-
     this._pendingOps = {};
     this._writeTimer = null;
     this._lastConfigJson = '';
-
     this._initializeDefaults();
     this._loadStandaloneConfig();
     this._initWS();
-
     window.addEventListener('storage', (e) => {
       if (e.key === this.STORAGE_KEY && e.newValue) {
         try { this.syncFromRemote(JSON.parse(e.newValue)); }
@@ -133,14 +129,11 @@ export class Store {
         } catch (err) { console.warn('[Store] Битое действие в storage-событии:', err.message); }
       }
     });
-
     window.addEventListener('pagehide', () => this._teardownWS());
-
-    console.log(`[Store] v5 готов. Electron: ${this.state.isElectronEnv}, протокол: ${this.PROTO}`);
+    console.log(`[Store] v5.1 готов. Electron: ${this.state.isElectronEnv}, протокол: ${this.PROTO}`);
   }
 
   /* ------------------------------------------------------------ транспорт */
-
   _teardownWS() {
     if (this._helloTimer) { clearInterval(this._helloTimer); this._helloTimer = null; }
     if (this._timer) { clearTimeout(this._timer); this._timer = null; }
@@ -154,7 +147,6 @@ export class Store {
 
   _initWS() {
     this._teardownWS();
-
     let sock;
     try { sock = new WebSocket(WS_URL); }
     catch (e) {
@@ -163,7 +155,6 @@ export class Store {
       return;
     }
     this.ws = sock;
-
     sock.onopen = () => {
       if (this.ws !== sock) return;
       this._retry = RETRY_MIN_MS;
@@ -178,7 +169,6 @@ export class Store {
       console.log('[Store] WS открыт, ревизия конфига:', this.state.configRev);
       if (!this.state.configRev) this._requestConfig();
     };
-
     sock.onmessage = (e) => {
       if (this.ws !== sock) return;
       let msg;
@@ -208,9 +198,7 @@ export class Store {
         console.error('[Store] Ошибка обработки кадра:', err);
       }
     };
-
     sock.onerror = () => { try { sock.close(); } catch (e) { /* ignore */ } };
-
     sock.onclose = () => {
       if (this.ws !== sock) return;
       this.ws = null;
@@ -270,7 +258,6 @@ export class Store {
   }
 
   /* --------------------------------------------------------- конфиг: чтение */
-
   /** Сигнатура без служебной ревизии: смена rev сама по себе не должна дёргать UI. */
   _sig(config) {
     try { return JSON.stringify({ ...(config || {}), rev: 0 }); }
@@ -332,11 +319,10 @@ export class Store {
   }
 
   /* --------------------------------------------------------- конфиг: запись */
-
   /**
-   * Полный снимок отличается от локальной правки наличием корневых служебных полей.
-   *Such snapshot применяется как синхронизация и не порождает обратную запись.
-   */
+  * Полный снимок отличается от локальной правки наличием корневых служебных полей.
+  * Такой снимок применяется как синхронизация и не порождает обратную запись.
+  */
   _looksLikeSnapshot(partial) {
     if (!isPlainObject(partial) || !isPlainObject(partial.widgets)) return false;
     return ['twitchChannel', 'obsPath', 'githubRepo', 'version', 'rev']
@@ -344,9 +330,9 @@ export class Store {
   }
 
   /**
-   * Локальная правка конфига. На сервер уходит ТОЛЬКО дифф изменённых путей.
-   * Полный снимок (например, getConfig при старте) уходит в syncFromRemote.
-   */
+  * Локальная правка конфига. На сервер уходит ТОЛЬКО дифф изменённых путей.
+  * Полный снимок (например, getConfig при старте) уходит в syncFromRemote.
+  */
   async updateConfig(partial) {
     if (!isPlainObject(partial)) {
       console.warn('[Store] updateConfig: вход не объект, игнорирую');
@@ -357,15 +343,12 @@ export class Store {
       this.syncFromRemote(partial);
       return;
     }
-
     try {
       const prev = this.state.config;
       const merged = mergeConfigs(prev, partial);
       if (partial.widgets) merged.widgets = this._sanitize(merged.widgets);
-
       const ops = diffOps(prev, merged);
       if (countOps(ops) === 0) return;
-
       this.state.config = merged;
       this._lastConfigJson = this._sig(merged);
       this.notify();
@@ -389,12 +372,9 @@ export class Store {
     const ops = this._pendingOps;
     this._pendingOps = {};
     const snapshot = this.state.config;
-
     try { localStorage.setItem(this.STORAGE_KEY, JSON.stringify(snapshot)); }
     catch (e) { /* приватный режим / переполнение — не критично */ }
-
     if (countOps(ops) === 0) return;
-
     if (this.isServerOnline()) {
       const ok = this._send({ event: 'UPDATE_CONFIG', patch: ops, baseRev: this.state.configRev });
       if (ok) {
@@ -402,7 +382,6 @@ export class Store {
         return;
       }
     }
-
     if (this.state.isElectronEnv && window.obsAPI && typeof window.obsAPI.saveConfig === 'function') {
       try {
         const res = await window.obsAPI.saveConfig(snapshot);
@@ -415,7 +394,6 @@ export class Store {
       }
       return;
     }
-
     console.warn('[Store] Нет связи с сервером — правка сохранена только локально');
   }
 
@@ -425,10 +403,8 @@ export class Store {
     try {
       const merged = mergeConfigs(this.state.config, snapshot);
       if (snapshot.widgets) merged.widgets = this._sanitize(merged.widgets);
-
       const nextRev = Number(snapshot.rev) || Number(rev) || 0;
       if (nextRev > this.state.configRev) this.state.configRev = nextRev;
-
       const sig = this._sig(merged);
       if (sig === this._lastConfigJson) return;
       this._lastConfigJson = sig;
@@ -444,7 +420,6 @@ export class Store {
     if (!isPlainObject(ops) || countOps(ops) === 0) return;
     const nextRev = Number(rev) || 0;
     if (nextRev && nextRev <= this.state.configRev) return;
-
     const gap = nextRev > this.state.configRev + 1;
     try {
       const merged = applyOps(this.state.config, ops);
@@ -498,7 +473,6 @@ export class Store {
   }
 
   /* ------------------------------------------------------------- действия */
-
   broadcastAction(action, payload = {}) {
     let sent = false;
     if (this.ws && this.ws.readyState === 1) {
@@ -510,7 +484,6 @@ export class Store {
     try {
       localStorage.setItem(this.ACTION_KEY, JSON.stringify({ action, payload, _n: Date.now() + Math.random() }));
     } catch (e) { /* ignore */ }
-
     if (!QUIET_ACTIONS.has(action)) {
       if (sent) this.addLog(`Действие: ${action}`, 'info');
       else this.addLog(`Команда ${action}: сервер недоступен`, 'warn');
@@ -519,7 +492,6 @@ export class Store {
   }
 
   /* -------------------------------------------------------------- прочее */
-
   addLog(message, type = 'info') {
     const time = new Date().toLocaleTimeString('ru-RU');
     this.setState({ logs: [...this.state.logs, { time, message, type }] });

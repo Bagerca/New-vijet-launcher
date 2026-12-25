@@ -1,12 +1,19 @@
-/* ФАЙЛ: data/widgetsManifest.js — v8 (Фаза C: числовые границы min/max переехали сюда)
- *
- * ГРАНИЦЫ ЧИСЕЛ. Раньше min/max жили в ~18 виджетах и ещё в ~18 дашбордах,
- * а сервер не клампил вообще: volume: 9999 сохранялся в конфиг как есть.
- * Теперь предел объявлен здесь, backend/config/schema.js применяет его в
- * normalize(), а виджеты и дашборды могут читать те же значения.
- *
- * Состав контролов и дефолты не изменены — добавлены только min/max.
- */
+// ФАЙЛ: data/widgetsManifest.js
+/* ФАЙЛ: data/widgetsManifest.js — v9 (выведены alerts / shoutout / tts / particles)
+*
+* ГРАНИЦЫ ЧИСЕЛ. Раньше min/max жили в ~18 виджетах и ещё в ~18 дашбордах,
+* а сервер не клампил вообще: volume: 9999 сохранялся в конфиг как есть.
+* Теперь предел объявлен здесь, backend/config/schema.js применяет его в
+* normalize(), а виджеты и дашборды могут читать те же значения.
+*
+* НОВОЕ В v9:
+*  • Виджеты alerts, shoutout, tts, particles выведены из пака целиком:
+*    записи удалены вместе с осиротевшими константами опций
+*    (alertPositionOptions, ttsEngineOptions, ttsVoiceOptions).
+*  • Описание лисы больше не упоминает TTS — реакций от озвучки больше нет.
+*  • Ключи удалённых виджетов в config.json остаются инертными сиротами:
+*    schema.normalize() сохраняет неизвестные ключи (обратная совместимость).
+*/
 import { MediaLibrary } from '../widgets/media/media-db.js';
 
 const libraryOptions = Object.keys(MediaLibrary).map(key => ({
@@ -22,25 +29,6 @@ const chatSkinOptions = [
   { label: 'Стикер', value: 'sticker' },
   { label: 'Терминал', value: 'terminal' },
   { label: 'Минимал', value: 'minimal' }
-];
-
-const alertPositionOptions = [
-  { label: 'Сверху', value: 'top' },
-  { label: 'По центру', value: 'center' },
-  { label: 'Снизу', value: 'bottom' }
-];
-
-const ttsEngineOptions = [
-  { label: 'Авто (Web Speech → аудио)', value: 'auto' },
-  { label: 'Web Speech (браузер)', value: 'webspeech' },
-  { label: 'Аудио (StreamElements, для OBS)', value: 'audio' }
-];
-
-const ttsVoiceOptions = [
-  { label: 'Maxim (рус, муж)', value: 'Maxim' },
-  { label: 'Tatyana (рус, жен)', value: 'Tatyana' },
-  { label: 'Brian (англ, муж)', value: 'Brian' },
-  { label: 'Amy (англ, жен)', value: 'Amy' }
 ];
 
 const defaultPlaylist = [
@@ -91,7 +79,7 @@ export const widgetsManifest = [
     id: "pet",
     category: "overlay",
     title: "🦊 Интерактивный Питомец",
-    description: "Кибер-лиса на рамке. Реагирует на чат, музыку, TTS и смерти.",
+    description: "Кибер-лиса на рамке. Реагирует на чат, музыку и смерти.",
     controls: [
       { key: "enabled", label: "Показывать питомца", type: "checkbox", default: true, cmd: "!peton" },
       { key: "sleepTimeout", label: "Засыпает через (секунд тишины)", type: "number", default: 120, min: 5, max: 3600, cmd: "!petsleep" },
@@ -99,21 +87,6 @@ export const widgetsManifest = [
       { key: "vipUsers", label: "VIP зрители (Ники через запятую)", type: "textarea", default: "bagercaa, to_be_ang", cmd: "!petvip" },
       { key: "forbiddenWords", label: "Бан-ворды (через запятую)", type: "textarea", default: "даун, пидор, негр", cmd: "!petban" },
       { type: "button", label: "Тест: Напугать лису", action: "PET_EMOTION", payload: { emotion: "scared", duration: 4000 } }
-    ]
-  },
-  {
-    id: "alerts",
-    category: "overlay",
-    title: "🔔 Оповещения (Алерты)",
-    description: "Подписки, ресабы, подарки, биты, рейды и фолловеры приходят сами. Мастер-тумблер, звук, масштаб и позиция. Полная настройка — в «Оверлеи 2.0».",
-    controls: [
-      { key: "enabled", label: "Показывать оповещения", type: "checkbox", default: true, cmd: "!alerts" },
-      { key: "soundEnabled", label: "Звук оповещений", type: "checkbox", default: true },
-      { key: "volume", label: "Громкость звука (%)", type: "range", default: 40, min: 0, max: 100, cmd: "!alertvol" },
-      { key: "duration", label: "Длительность показа (секунды)", type: "number", default: 5, min: 1, max: 30, cmd: "!alertdur" },
-      { key: "scale", label: "Масштаб карточки (%)", type: "number", default: 100, min: 60, max: 150 },
-      { key: "position", label: "Позиция на экране", type: "select", default: "top", options: alertPositionOptions },
-      { type: "button", label: "Тест: Платная подписка", action: "TEST_ALERT", payload: { type: "sub", user: "СуперФанат", message: "Обожаю твои стримы!", target: "all" } }
     ]
   },
   {
@@ -126,27 +99,6 @@ export const widgetsManifest = [
       { key: "title", label: "Заголовок", type: "text", default: "ПРИВАТНЫЙ РЕЖИМ", cmd: "!blurtitle" },
       { key: "subtitle", label: "Подзаголовок", type: "text", default: "Экран временно скрыт", cmd: "!blursub" },
       { key: "accentColor", label: "Неоновый цвет", type: "color", default: "#ff007f", cmd: "!blurc" }
-    ]
-  },
-  {
-    id: "particles",
-    category: "overlay",
-    title: "✨ Неоновые частицы (Фон)",
-    description: "Интерактивные созвездия на фоне трансляции. Плотность, связи, свечение, мерцание, duo-палитра и реакция на курсор. Полная настройка — в «Оверлеи 2.0».",
-    controls: [
-      { key: "enabled", label: "Включить частицы", type: "checkbox", default: true, cmd: "!particleson" },
-      { key: "count", label: "Количество (10–100)", type: "number", default: 30, min: 10, max: 100, cmd: "!pcount" },
-      { key: "distance", label: "Длина связей (25–200)", type: "number", default: 80, min: 25, max: 200, cmd: "!pdist" },
-      { key: "speed", label: "Скорость (0.1–2.0)", type: "number", step: "0.1", default: 0.2, min: 0.1, max: 2, cmd: "!pspeed" },
-      { key: "size", label: "Размер частиц (%)", type: "number", default: 100, min: 50, max: 200 },
-      { key: "glow", label: "Свечение (%)", type: "range", default: 60, min: 0, max: 100 },
-      { key: "links", label: "Яркость связей (%)", type: "range", default: 40, min: 0, max: 100 },
-      { key: "twinkle", label: "Мерцание (%)", type: "range", default: 50, min: 0, max: 100 },
-      { key: "interactive", label: "Реакция на курсор", type: "checkbox", default: true },
-      { key: "duo", label: "Двухцветная палитра", type: "checkbox", default: false },
-      { key: "color", label: "Основной цвет", type: "color", default: "#ff007f", cmd: "!pcolor" },
-      { key: "color2", label: "Второй цвет (duo)", type: "color", default: "#00e5ff" },
-      { type: "button", label: "Тест: всплеск +12", action: "PARTICLES_BURST", payload: { count: 12, target: "all" } }
     ]
   },
   {
@@ -186,18 +138,6 @@ export const widgetsManifest = [
       { key: "blur", label: "Глубина резкости (%)", type: "range", default: 40, min: 0, max: 100 },
       { key: "sway", label: "Амплитуда качки (%)", type: "range", default: 60, min: 0, max: 100 },
       { type: "button", label: "Тест: Kappa ×6", action: "TEST_EMOTES", payload: { user: "Тест", target: "all", count: 6 } }
-    ]
-  },
-  {
-    id: "shoutout",
-    category: "overlay",
-    title: "📢 Реклама стримера (Shoutout)",
-    description: "3D-карточка рекомендации канала (!so @ник). Очередь, звук и длительность. Полная настройка — в «Оверлеи 2.0».",
-    controls: [
-      { key: "duration", label: "Длительность показа (секунды)", type: "number", default: 8, min: 2, max: 30, cmd: "!sodur" },
-      { key: "soundEnabled", label: "Звук рекомендации", type: "checkbox", default: true },
-      { key: "volume", label: "Громкость звука (%)", type: "range", default: 50, min: 0, max: 100 },
-      { type: "button", label: "Тест: Реклама", action: "TEST_SHOUTOUT", payload: { user: "ksusha__sher" } }
     ]
   },
   {
@@ -295,27 +235,6 @@ export const widgetsManifest = [
       { key: "isActive", label: "Показывать таймер", type: "checkbox", default: true, cmd: "!uptime" },
       { key: "testMode", label: "Форсировать режим В ЭФИРЕ", type: "checkbox", default: false, cmd: "!uptimetest" },
       { key: "accentColor", label: "Цвет акцента", type: "color", default: "#ff0050", cmd: "!uptimec" }
-    ]
-  },
-  {
-    id: "tts",
-    category: "overlay",
-    title: "🎙️ Озвучка чата (TTS)",
-    description: "Синтез речи из чата (!tts текст). Два движка: Web Speech и аудио для OBS. Персональные голоса, фильтр ссылок. Полная настройка — в «Оверлеи 2.0».",
-    controls: [
-      { key: "enabled", label: "Включить TTS", type: "checkbox", default: true, cmd: "!ttson" },
-      { key: "volume", label: "Громкость (%)", type: "range", default: 100, min: 0, max: 100, cmd: "!ttsvol" },
-      { key: "maxLength", label: "Макс. символов", type: "number", default: 150, min: 10, max: 500, cmd: "!ttsmax" },
-      { key: "pitch", label: "Высота голоса (0.1–2)", type: "number", step: "0.1", default: 1, min: 0.1, max: 2 },
-      { key: "rate", label: "Скорость речи (0.5–2)", type: "number", step: "0.1", default: 1.1, min: 0.5, max: 2 },
-      { key: "engine", label: "Движок озвучки", type: "select", default: "auto", options: ttsEngineOptions },
-      { key: "voice", label: "Голос аудио-движка", type: "select", default: "Maxim", options: ttsVoiceOptions },
-      { key: "queueMax", label: "Макс. фраз в очереди", type: "number", default: 8, min: 1, max: 20 },
-      { key: "accentColor", label: "Цвет акцента", type: "color", default: "#ff4477" },
-      { key: "showVisual", label: "Показывать карточку на экране", type: "checkbox", default: true },
-      { key: "filterLinks", label: "Заменять ссылки словом «ссылка»", type: "checkbox", default: true },
-      { key: "customVoices", label: "Кастомные голоса (JSON)", type: "textarea", default: '{"bagercaa":{"pitch":0.2,"rate":0.8}}', cmd: "!ttsvoice" },
-      { type: "button", label: "Тест: озвучить фразу", action: "TTS_TEST", payload: { user: "Зритель", text: "Привет, стрим! Это тест озвучки.", target: "all" } }
     ]
   },
   {

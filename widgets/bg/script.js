@@ -1,50 +1,59 @@
 // ФАЙЛ: widgets/bg/script.js
-/* ФАЙЛ: widgets/bg/script.js — v3
-* Фон сцены «Общение»: акценты берёт у экрана начала, видимость колодца чата —
-* у мастер-тумблера чата (chat.isActive).
+/* ФАЙЛ: widgets/bg/script.js — v4 (единый колодец чата)
+* Фон сцены «Общение».
 *
-* ЧТО ИСПРАВЛЕНО ПРОТИВ v2 (пункт G оптимизации):
-*   Убраны СОБСТВЕННЫЙ WebSocket и СОБСТВЕННЫЙ fetch('/api/config').
-*   Страница уже грузит widgets/shared/pageDecor.js, который держит соединение,
-*   здоровается с сервером, шлёт телеметрию и получает конфиг. Раньше жили ОБА
-*   транспорта: два сокета, два запроса конфига, два обработчика. Второй сокет
-*   не здоровался и висел в реестре как неопознанный клиент — именно он давал
-*   «clients 20» при «OBS 18 + превью 1» в отчёте метрик, и получал копию
-*   каждой телеметрии впустую.
+* ЧТО ИЗМЕНИЛОСЬ ПРОТИВ v3:
+*   Колодец получил ЗАГОЛОВОК — тот же компонент, что на «Начале» и «Конце»
+*   (widgets/shared/sceneChatWell.js). Раньше на «Общении» было голое стекло,
+*   а на других сценах стекло с заголовком и заглушкой; теперь вид один.
+*   Заголовок берётся из startscreen.chatTitle — у виджета фона нет своего
+*   блока конфига, он и акценты уже давно наследует от «Начала».
 *
-*   Теперь конфиг приходит из рантайма DOM-событием 'sp:config'. Это слабая
-*   связь: прикладной код не знает про сокет, рантайм не знает про акценты.
+*   Скрипт стал ES-модулем ради импорта общего компонента. Порядок в
+*   index.html сохранён: он исполняется раньше pageDecor.js, поэтому
+*   слушатель 'sp:config' уже стоит к первому снимку конфига.
 *
-* Порядок загрузки в index.html гарантирует корректность: этот классический
-* скрипт исполняется раньше модуля pageDecor.js, поэтому слушатель уже стоит,
-* когда рантайм раздаст первый снимок.
+* СОХРАНЕНО ИЗ v3: собственного WebSocket и fetch нет — транспорт страницы
+* один (shared/pageDecor.js), конфиг приходит DOM-событием 'sp:config'.
+* Видимость колодца по-прежнему следует за мастер-тумблером чата.
 */
-(function () {
-  'use strict';
+import { createChatWell, CHAT_WELL_TITLE } from '../shared/sceneChatWell.js';
 
-  const CONFIG_EVENT = 'sp:config';
+const CONFIG_EVENT = 'sp:config';
+const root = document.documentElement;
 
-  function applyConfig(config) {
-    try {
-      if (!config || !config.widgets) return;
-      const sConf = config.widgets.startscreen;
-      if (sConf) {
-        if (sConf.accentPink) document.documentElement.style.setProperty('--accent-pink', sConf.accentPink);
-        if (sConf.accentGreen) document.documentElement.style.setProperty('--accent-green', sConf.accentGreen);
-      }
-      const chat = config.widgets.chat;
-      const chatOn = !(chat && (chat.isActive === false || String(chat.isActive) === 'false'));
-      const well = document.getElementById('chat-well');
-      if (well) well.classList.toggle('is-hidden', !chatOn);
-    } catch (e) {
-      console.warn('[BG] applyConfig:', e && e.message);
-    }
-  }
+const well = createChatWell(document.getElementById('chat-well'), {
+title: CHAT_WELL_TITLE,
+visible: true
+});
 
-  window.addEventListener(CONFIG_EVENT, (e) => {
-    const detail = e && e.detail;
-    if (detail && detail.config) applyConfig(detail.config);
-  });
+function normalizeHex(value, fallback) {
+let h = String(value ?? '').trim();
+if (!h) return fallback;
+if (!h.startsWith('#')) h = '#' + h;
+if (/^#[0-9a-f]{3}$/i.test(h)) h = '#' + h.slice(1).split('').map(c => c + c).join('');
+return /^#[0-9a-f]{6}$/i.test(h) ? h.toLowerCase() : fallback;
+}
 
-  console.log('[BG] v3 запущен: транспорт отдан pageDecor, конфиг приходит событием sp:config');
-})();
+function applyConfig(config) {
+try {
+if (!config || !config.widgets) return;
+const sConf = config.widgets.startscreen || {};
+root.style.setProperty('--accent-pink', normalizeHex(sConf.accentPink, '#ff007f'));
+root.style.setProperty('--accent-green', normalizeHex(sConf.accentGreen, '#00ff66'));
+const chat = config.widgets.chat || {};
+const chatOn = !(chat.isActive === false || String(chat.isActive) === 'false');
+well.update({ title: sConf.chatTitle, visible: chatOn });
+} catch (e) {
+console.warn('[BG] applyConfig:', e && e.message);
+}
+}
+
+window.addEventListener(CONFIG_EVENT, (e) => {
+const detail = e && e.detail;
+if (detail && detail.config) applyConfig(detail.config);
+});
+
+window.addEventListener('pagehide', () => well.destroy());
+
+console.log('[BG] v4 запущен: общий колодец чата с заголовком, транспорт отдан pageDecor');

@@ -1,8 +1,11 @@
+<!-- ФАЙЛ: widgets/endscreen/index.html -->
 <!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
 <title>Clean End Screen</title>
+<!-- Общий колодец чата: материал и заголовок одни на все сцены -->
+<link rel="stylesheet" href="../shared/sceneChatWell.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -19,15 +22,9 @@
 <h1 class="ending-title" id="title-el">Спасибо за просмотр!</h1>
 <div class="footer-text" id="subtitle-el">Увидимся на следующем стриме 💜</div>
 </div>
-<div class="clean-card chat-panel" id="chat-panel">
-<div class="chat-title">
-<span class="pulse-dot green-dot"></span> <span id="chat-title-text">Чат трансляции</span>
-</div>
-<div class="chat-placeholder">
-<span class="chat-placeholder-dot"></span>
-<span id="chat-hint-text">Спасибо, что были в чате 💜</span>
-</div>
-</div>
+<!-- Колодец чата: заголовок ставит shared/sceneChatWell.js, тело пустое —
+     поверх рисует виджет чата. Геометрия — в style.css (#chat-well). -->
+<div class="sc-well" id="chat-well"></div>
 </div>
 <script src="../shared/tmi.min.js"></script>
 <script type="module" src="script.js"></script>

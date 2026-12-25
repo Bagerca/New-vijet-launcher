@@ -1,13 +1,15 @@
-/* ФАЙЛ: widgets/frame/script.js — v2 (телеметрия FRAME_STATE + чат-команды рамки и лисы) */
+// ФАЙЛ: widgets/frame/script.js
+/* ФАЙЛ: widgets/frame/script.js — v3 (D2: watch ['frame','pet'])
+* Рамка вебки + интерактивная лиса. Единственный виджет с ДВУЯ блоками конфига,
+* поэтому передаёт watch явно: рамка и лиса должны реагировать на свои блоки.
+* Телеметрия FRAME_STATE и чат-команды сохранены из v2.
+*/
 import { WidgetCore } from '../shared/WidgetCore.js';
-
 const PARAMS = new URLSearchParams(window.location.search);
 const IS_PREVIEW = PARAMS.get('preview') === '1';
 const SOURCE = IS_PREVIEW ? 'preview' : 'obs';
 const HEARTBEAT_MS = 4000;
-
 const frameContainer = document.getElementById('webcam-container');
-
 function isTrue(v) { return v === true || String(v) === 'true'; }
 function normalizeHex(value, fallback) {
 let h = String(value ?? '').trim();
@@ -24,7 +26,6 @@ return Math.max(min, Math.min(max, n));
 function splitList(value) {
 return String(value ?? '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
 }
-
 const AppPet = {
 container: document.getElementById('pet-container'),
 baseStack: ['idle'],
@@ -156,7 +157,6 @@ this.container.appendChild(p);
 setTimeout(() => p.remove(), 2000);
 }
 };
-
 const AppFrame = {
 color1: '#00ff66',
 color2: '#ff007f',
@@ -243,12 +243,13 @@ return true;
 return false;
 }
 };
-
 AppPet.onStateChange = () => AppFrame.report();
 AppPet.init();
-
-// Интеграция с Ядром
+// Интеграция с Ядром. watch явно: рамка + лиса — два блока конфига.
 WidgetCore.init({
+widgetId: 'frame',
+source: SOURCE,
+watch: ['frame', 'pet'],
 onConfigUpdate: (config) => {
 if (config.widgets?.frame) AppFrame.apply(config.widgets.frame);
 if (config.widgets?.pet) AppPet.updateConfig(config.widgets.pet);
@@ -291,7 +292,6 @@ if (action === 'PET_BASE_STATE') AppPet.setBaseState(payload.state, payload.acti
 if (action === 'PET_EMOTION') AppPet.setEmotion(payload.emotion, payload.duration);
 }
 });
-
 setInterval(() => AppFrame.report(true), HEARTBEAT_MS);
 setTimeout(() => AppFrame.report(true), 600);
-console.log(`[Frame] v2 инициализирован (${SOURCE})`);
+console.log(`[Frame] v3 инициализирован (${SOURCE}), watch=frame,pet`);

@@ -4,6 +4,8 @@
 <head>
 <meta charset="UTF-8">
 <title>Ambient Background</title>
+<!-- Общий колодец чата: тот же материал и заголовок, что на «Начале» и «Конце» -->
+<link rel="stylesheet" href="../shared/sceneChatWell.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,13 +14,15 @@
 <div class="orb orb-pink"></div>
 <div class="orb orb-green"></div>
 </div>
-<!-- Колодец чата сцены «Общение»: та же стеклянная табличка, что на «Начале» и «Конце».
-Геометрия совпадает с футпринтом источника чата (x1350 y0 540×1040),
-поэтому баблы ложатся внутрь с их собственными полями. -->
-<div class="chat-well" id="chat-well" aria-hidden="true"></div>
-<script src="script.js"></script>
-<!-- Generic decor-рантайм для страниц без WidgetCore: темы оформляют фон
-так же, как остальные оверлеи. Только чтение конфига, свои сокеты не пишет. -->
+<!-- Колодец чата сцены «Общение». Разметку заголовка ставит общий компонент
+     widgets/shared/sceneChatWell.js — теперь он один на три сцены.
+     Геометрия совпадает с футпринтом источника чата: 519×999 @(1371,41). -->
+<div class="sc-well" id="chat-well"></div>
+<!-- Порядок модулей сохранён: прикладной скрипт исполняется раньше рантайма,
+     поэтому слушатель 'sp:config' уже стоит к первому снимку конфига. -->
+<script type="module" src="script.js"></script>
+<!-- Generic decor-рантайм для страниц без WidgetCore: единственный транспорт
+     страницы, читает конфиг и раздаёт его событием. -->
 <script type="module" src="../shared/pageDecor.js"></script>
 </body>
 </html>

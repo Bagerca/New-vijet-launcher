@@ -1,188 +1,171 @@
-/* ФАЙЛ: widgets/startscreen/style.css — v4 (локальные шрифты)
-   Фон сцены «Начало»: розово-зелёная аврора вместо белого поля.
-   Акценты, колодец чата, таймер и входная анимация сохранены. */
+/* ФАЙЛ: widgets/startscreen/style.css — v5
+* Фон сцены «Начало»: розово-зелёная аврора, карточка приветствия, таймер.
+*
+* ЧТО ИЗМЕНИЛОСЬ ПРОТИВ v4:
+*   Колодец чата переехал в widgets/shared/sceneChatWell.css — общий для
+*   «Начала», «Конца» и «Общения». Отсюда удалены .chat-panel, .chat-title,
+*   .chat-placeholder и зелёный вариант пульс-точки: они дублировали код
+*   других сцен и разъезжались по виду. Заглушка «Здесь появится чат
+*   трансляции» убрана вместе с разметкой — тело колодца пустое.
+*
+*   От сцены осталась только ГЕОМЕТРИЯ колодца: четыре переменные на
+*   #chat-well. Это футпринт источника чата на «Начале» — 500×980 @(1390,70),
+*   отступ 30px от карточки (её правый край = 1360).
+*
+* Акценты (--accent-pink / --accent-green) ставит script.js из конфига;
+* общий колодец наследует их сам, отдельных настроек ему не нужно.
+*/
 @import url('../shared/fonts.css');
 
 :root {
-  --accent-pink: #ff007f;
-  --accent-green: #00ff66;
-  --bg-seam-a: #ffc9e4;
-  --bg-seam-b: #ffe6f2;
-  --bg-seam-c: #f4ffdc;
-  --bg-seam-d: #c9ffe2;
-  --text-dark: #121212;
-  --text-muted: #888888;
+--accent-pink: #ff007f;
+--accent-green: #00ff66;
+--bg-seam-a: #ffc9e4;
+--bg-seam-b: #ffe6f2;
+--bg-seam-c: #f4ffdc;
+--bg-seam-d: #c9ffe2;
+--text-dark: #121212;
+--text-muted: #888888;
 }
 
 body {
-  margin: 0; padding: 0; width: 1920px; height: 1080px; overflow: hidden;
-  color: var(--text-dark);
-  font-family: var(--font-display, sans-serif);
+margin: 0; padding: 0; width: 1920px; height: 1080px; overflow: hidden;
+color: var(--text-dark);
+font-family: var(--font-display, sans-serif);
 }
 
 /* ================= ЦВЕТНОЕ ПОЛЕ ================= */
 .solid-bg {
-  position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-  z-index: 0;
-  overflow: hidden;
-  background-color: var(--bg-seam-b);
-  background-image:
-    radial-gradient(58% 64% at 88% 2%,   var(--accent-green) 0%, var(--accent-green) 46%, transparent 92%),
-    radial-gradient(40% 46% at 103% 64%, var(--accent-green) 0%, var(--accent-green) 34%, transparent 86%),
-    radial-gradient(44% 38% at 64% -12%, var(--accent-green) 0%, var(--accent-green) 26%, transparent 84%),
-    radial-gradient(36% 40% at 96% 104%, var(--accent-green) 0%, var(--accent-green) 20%, transparent 80%),
-    radial-gradient(38% 42% at 72% 34%,  var(--accent-green) 0%, transparent 76%),
-    radial-gradient(64% 70% at 6% 104%,  var(--accent-pink) 0%, var(--accent-pink) 48%, transparent 94%),
-    radial-gradient(42% 50% at -5% 32%,  var(--accent-pink) 0%, var(--accent-pink) 32%, transparent 88%),
-    radial-gradient(48% 40% at 34% 112%, var(--accent-pink) 0%, var(--accent-pink) 24%, transparent 86%),
-    radial-gradient(34% 38% at 2% -6%,   var(--accent-pink) 0%, var(--accent-pink) 18%, transparent 78%),
-    radial-gradient(38% 42% at 28% 66%,  var(--accent-pink) 0%, transparent 76%),
-    linear-gradient(122deg, var(--bg-seam-a) 0%, var(--bg-seam-b) 34%, var(--bg-seam-c) 62%, var(--bg-seam-d) 100%);
+position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+z-index: 0;
+overflow: hidden;
+background-color: var(--bg-seam-b);
+background-image:
+radial-gradient(58% 64% at 88% 2%,   var(--accent-green) 0%, var(--accent-green) 46%, transparent 92%),
+radial-gradient(40% 46% at 103% 64%, var(--accent-green) 0%, var(--accent-green) 34%, transparent 86%),
+radial-gradient(44% 38% at 64% -12%, var(--accent-green) 0%, var(--accent-green) 26%, transparent 84%),
+radial-gradient(36% 40% at 96% 104%, var(--accent-green) 0%, var(--accent-green) 20%, transparent 80%),
+radial-gradient(38% 42% at 72% 34%,  var(--accent-green) 0%, transparent 76%),
+radial-gradient(64% 70% at 6% 104%,  var(--accent-pink) 0%, var(--accent-pink) 48%, transparent 94%),
+radial-gradient(42% 50% at -5% 32%,  var(--accent-pink) 0%, var(--accent-pink) 32%, transparent 88%),
+radial-gradient(48% 40% at 34% 112%, var(--accent-pink) 0%, var(--accent-pink) 24%, transparent 86%),
+radial-gradient(34% 38% at 2% -6%,   var(--accent-pink) 0%, var(--accent-pink) 18%, transparent 78%),
+radial-gradient(38% 42% at 28% 66%,  var(--accent-pink) 0%, transparent 76%),
+linear-gradient(122deg, var(--bg-seam-a) 0%, var(--bg-seam-b) 34%, var(--bg-seam-c) 62%, var(--bg-seam-d) 100%);
 }
 .solid-bg::after {
-  content: '';
-  position: absolute; inset: 0;
-  background: radial-gradient(122% 104% at 50% 48%, transparent 40%, rgba(28, 0, 24, 0.20) 100%);
-  pointer-events: none;
+content: '';
+position: absolute; inset: 0;
+background: radial-gradient(122% 104% at 50% 48%, transparent 40%, rgba(28, 0, 24, 0.20) 100%);
+pointer-events: none;
 }
 
 /* ================= ЖИВОЕ ДВИЖЕНИЕ ================= */
 .ambient-orbs {
-  position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-  z-index: 1; overflow: hidden;
+position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+z-index: 1; overflow: hidden;
 }
 .orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(120px);
-  opacity: 0.5;
-  will-change: transform;
-  animation: floatOrb 24s ease-in-out infinite alternate;
+position: absolute;
+border-radius: 50%;
+filter: blur(120px);
+opacity: 0.5;
+will-change: transform;
+animation: floatOrb 24s ease-in-out infinite alternate;
 }
 .orb-pink {
-  width: 1100px; height: 1100px;
-  background-color: var(--accent-pink);
-  bottom: -22%; left: -12%;
+width: 1100px; height: 1100px;
+background-color: var(--accent-pink);
+bottom: -22%; left: -12%;
 }
 .orb-green {
-  width: 950px; height: 950px;
-  background-color: var(--accent-green);
-  top: -26%; right: -12%;
-  animation-duration: 28s;
-  animation-delay: -9s;
+width: 950px; height: 950px;
+background-color: var(--accent-green);
+top: -26%; right: -12%;
+animation-duration: 28s;
+animation-delay: -9s;
 }
 @keyframes floatOrb {
-  0%   { transform: translate(0, 0) scale(1); }
-  100% { transform: translate(140px, -110px) scale(1.09); }
+0%   { transform: translate(0, 0) scale(1); }
+100% { transform: translate(140px, -110px) scale(1.09); }
 }
 .ambient-orbs::after {
-  content: '';
-  position: absolute; inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
-  background-size: 220px 220px;
-  mix-blend-mode: overlay;
-  opacity: 0.06;
-  pointer-events: none;
+content: '';
+position: absolute; inset: 0;
+background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+background-size: 220px 220px;
+mix-blend-mode: overlay;
+opacity: 0.06;
+pointer-events: none;
 }
 
-/* ================= КАРТОЧКИ ================= */
+/* ================= КАРТОЧКА ПРИВЕТСТВИЯ ================= */
 .clean-card {
-  position: absolute; z-index: 2;
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
-  border-radius: 40px;
-  box-shadow:
-    0 44px 110px rgba(40, 0, 30, 0.16),
-    0 12px 34px rgba(40, 0, 30, 0.10),
-    inset 0 0 0 1px rgba(255, 255, 255, 1);
+position: absolute; z-index: 2;
+background: rgba(255, 255, 255, 0.92);
+backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+border-radius: 40px;
+box-shadow:
+0 44px 110px rgba(40, 0, 30, 0.16),
+0 12px 34px rgba(40, 0, 30, 0.10),
+inset 0 0 0 1px rgba(255, 255, 255, 1);
 }
-.clean-card.is-hidden { display: none; }
-
-/* Ширина карточки: 1100 + 2×80 padding = 1260, правый край = 1360 (колодец чата с 1390). */
+/* Ширина карточки: 1100 + 2×80 padding = 1260, правый край = 1360. */
 .main-panel {
-  left: 100px; top: 50%; transform: translateY(-50%);
-  width: 1100px; padding: 100px 80px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
+left: 100px; top: 50%; transform: translateY(-50%);
+width: 1100px; padding: 100px 80px;
+display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
 .main-panel.scene-in { animation: sceneCardIn 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes sceneCardIn {
-  0% { opacity: 0; transform: translateY(-50%) scale(0.97); filter: blur(6px); }
-  100% { opacity: 1; transform: translateY(-50%) scale(1); filter: blur(0); }
+0% { opacity: 0; transform: translateY(-50%) scale(0.97); filter: blur(6px); }
+100% { opacity: 1; transform: translateY(-50%) scale(1); filter: blur(0); }
 }
-
 .status-badge {
-  display: flex; align-items: center; gap: 12px;
-  font-size: 14px; font-weight: 700; color: var(--text-muted);
-  text-transform: uppercase; letter-spacing: 4px; margin-bottom: 40px;
+display: flex; align-items: center; gap: 12px;
+font-size: 14px; font-weight: 700; color: var(--text-muted);
+text-transform: uppercase; letter-spacing: 4px; margin-bottom: 40px;
 }
 .greeting-text {
-  font-size: 85px; font-weight: 900; color: var(--text-dark);
-  line-height: 1.1; margin: 0; text-align: center; text-transform: uppercase;
+font-size: 85px; font-weight: 900; color: var(--text-dark);
+line-height: 1.1; margin: 0; text-align: center; text-transform: uppercase;
 }
 .greeting-text span { display: block; }
 .neon-text-pink { color: var(--accent-pink); text-shadow: 0 4px 30px rgba(255, 0, 127, 0.28); }
 .footer-text { margin-top: 50px; font-size: 18px; font-weight: 500; color: var(--text-muted); }
 .dot-spacer { margin: 0 10px; color: #d1d1d1; }
 .accent-timer {
-  font-family: var(--font-display, monospace);
-  font-size: 22px; font-weight: 800; color: var(--accent-pink);
-  letter-spacing: 2px; transition: all 0.4s ease;
+font-family: var(--font-display, monospace);
+font-size: 22px; font-weight: 800; color: var(--accent-pink);
+letter-spacing: 2px; transition: all 0.4s ease;
 }
 .accent-timer.timer-done {
-  color: #00c853; text-shadow: 0 0 20px rgba(0, 200, 83, 0.45);
-  font-size: 24px; text-transform: uppercase;
+color: #00c853; text-shadow: 0 0 20px rgba(0, 200, 83, 0.45);
+font-size: 24px; text-transform: uppercase;
 }
 .accent-timer.timer-paused { opacity: 0.55; }
 
+/* Пульс бейджа статуса. Зелёный вариант жил в колодце и уехал в общий файл. */
 .pulse-dot {
-  display: block; width: 10px; height: 10px; background-color: var(--accent-pink); border-radius: 50%;
-  box-shadow: 0 0 0 0 rgba(255, 0, 127, 0.7); animation: pulseAnim 2s infinite;
-}
-.pulse-dot.green-dot {
-  background-color: var(--accent-green); box-shadow: 0 0 0 0 rgba(0, 255, 102, 0.7); animation: pulseAnimGreen 2s infinite;
+display: block; width: 10px; height: 10px; background-color: var(--accent-pink); border-radius: 50%;
+box-shadow: 0 0 0 0 rgba(255, 0, 127, 0.7); animation: pulseAnim 2s infinite;
 }
 @keyframes pulseAnim {
-  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 0, 127, 0.7); }
-  70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(255, 0, 127, 0); }
-  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 0, 127, 0); }
-}
-@keyframes pulseAnimGreen {
-  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(0, 255, 102, 0.7); }
-  70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(0, 255, 102, 0); }
-  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(0, 255, 102, 0); }
+0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 0, 127, 0.7); }
+70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(255, 0, 127, 0); }
+100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 0, 127, 0); }
 }
 
-/* «Колодец» чата: отступ 30px от центральной карточки (её правый край = 1360). */
-.chat-panel {
-  left: 1390px; top: 70px; width: 500px; height: 980px;
-  padding: 20px; box-sizing: border-box;
-  overflow: hidden;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.93) 0%, rgba(255, 255, 255, 0.74) 130px, rgba(255, 244, 249, 0.66) 100%);
-  box-shadow:
-    0 44px 110px rgba(40, 0, 30, 0.14),
-    0 12px 34px rgba(40, 0, 30, 0.08),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.95),
-    inset 0 -40px 80px rgba(255, 0, 127, 0.07);
-}
-.chat-title {
-  position: relative; z-index: 2;
-  display: flex; align-items: center; gap: 12px;
-  font-size: 20px; font-weight: 700; color: var(--text-dark);
-  border-bottom: 2px solid rgba(18, 18, 18, 0.06); padding-bottom: 20px; margin: 0;
-  text-transform: uppercase; letter-spacing: 1px;
-}
-.chat-placeholder {
-  position: absolute; left: 20px; right: 20px; top: 50%; transform: translateY(-50%);
-  display: flex; flex-direction: column; align-items: center; gap: 12px;
-  text-align: center; pointer-events: none;
-  color: rgba(18, 18, 18, 0.34); font-size: 13px; font-weight: 600; letter-spacing: 0.4px;
-}
-.chat-placeholder-dot {
-  width: 8px; height: 8px; border-radius: 50%;
-  background: var(--accent-green);
-  animation: pulseAnimGreen 2s infinite;
+/* ================= ГЕОМЕТРИЯ КОЛОДЦА ЧАТА =================
+* Материал, заголовок и состояние — в widgets/shared/sceneChatWell.css.
+* Здесь только место на холсте: футпринт источника чата на «Начале». */
+#chat-well {
+--well-x: 1390px;
+--well-y: 70px;
+--well-w: 500px;
+--well-h: 980px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .orb { animation: none; }
+.orb { animation: none; }
 }

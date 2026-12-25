@@ -1,17 +1,15 @@
 // ФАЙЛ: widgets/shared/core/config.js
-/* ФАЙЛ: widgets/shared/core/config.js — v1
+/* ФАЙЛ: widgets/shared/core/config.js — v2 (D2: watch + theme в сигнатуре)
 * ДОМЕН КОНФИГА. Единственная точка применения и записи конфига виджета.
 *
-* Состав:
-*   • apply() — применение снимка/патча с инвариантом «ключ своего виджета есть всегда»;
-*   • семантика replace:true — полный снимок, уже посчитанный из базового конфига
-*     (CONFIG_PATCH / CONFIG_ACK / storage), ЗАМЕНЯЕТ состояние, а не сливается с ним:
-*     иначе удалённые ключи «воскресают» из старой базы (merge не выражает удаление);
-*   • дифф-запись UPDATE_CONFIG { patch, baseRev } с коалесцированием;
-*   • ревизии, ресинк при разрыве, снимок в localStorage.
+* НОВОЕ В v2:
+*  • sig() всегда включает theme.id — декорации темы реагируют на переключение
+*    даже когда виджет смотрит только свой subset (watch).
+*  • при заданном ctx.watch сигнатура считается ТОЛЬКО по наблюдаемым виджетам
+*    (+ канал + тема): чужие патчи не дёргают onConfigUpdate и не будят страницу.
 *
-* Зависимости наружу — только через ctx.hooks (шина, TMI, смайлы),
-* которые подставляет фасад. Прямых импортов других доменов нет.
+* СОХРАНЕНО ИЗ v1: инвариант «ключ своего виджета есть всегда», replace:true для
+* полных снимков, дифф-запись, ревизии, ресинк при разрыве, снимок в localStorage.
 */
 import {
 isPlainObject, cloneValue, mergeConfigs, applyOps, diffOps, countOps
@@ -19,7 +17,6 @@ isPlainObject, cloneValue, mergeConfigs, applyOps, diffOps, countOps
 import {
 CONFIG_KEY, IS_LOCAL_FILE, HOST, WRITE_COALESCE_MS, PERSIST_DEBOUNCE_MS
 } from './env.js';
-
 export function createConfig(ctx) {
 const state = {
 globalConfig: null,
@@ -30,20 +27,19 @@ writeTimer: null,
 persistTimer: null,
 pendingOps: {}
 };
-
 /* ---------------------------------------------------------- применение */
 function sig() {
 try {
 const c = state.globalConfig || {};
+const themeId = (c.theme && c.theme.id) || '';
 if (Array.isArray(ctx.watch) && ctx.watch.length) {
 const subset = {};
 ctx.watch.forEach(id => { subset[id] = (c.widgets || {})[id] || {}; });
-return JSON.stringify([subset, c.twitchChannel || '']);
+return JSON.stringify([subset, c.twitchChannel || '', themeId]);
 }
 return JSON.stringify({ ...c, rev: 0 });
 } catch (e) { return String(Date.now()); }
 }
-
 function notify(source) {
 const s = sig();
 if (s === state.lastSig) return;
@@ -55,7 +51,6 @@ if (cb) cb(state.globalConfig);
 console.error(`[WidgetCore:${ctx.widgetId}] onConfigUpdate (${source}) упал:`, e);
 }
 }
-
 /**
 * Единственная точка применения конфига.
 * authoritative=true — снимок с сервера: он полный, локальные хвосты отбрасываются.
@@ -85,15 +80,12 @@ if (channel && channel !== ctx.hooks.currentChannel()) {
 ctx.hooks.onChannelChanged(channel);
 }
 }
-
 function reapply() {
 state.lastSig = '';
 if (state.globalConfig) notify('re-init');
 }
-
 function applyFull(data) { apply(data, 'ws-full', { authoritative: true }); }
 function applyStorage(raw) { apply(raw, 'storage', { replace: true }); }
-
 function applyPatch(ops, rev) {
 if (!isPlainObject(ops) || countOps(ops) === 0) return;
 const nextRev = Number(rev) || 0;
@@ -109,7 +101,6 @@ console.warn(`[WidgetCore:${ctx.widgetId}] Разрыв ревизий → за�
 ctx.hooks.requestConfig();
 }
 }
-
 function applyAck(ops, rev) {
 const nextRev = Number(rev) || 0;
 if (nextRev > state.rev) state.rev = nextRev;
@@ -119,7 +110,6 @@ const base = isPlainObject(state.globalConfig) ? state.globalConfig : { widgets:
 apply(applyOps(base, ops), 'ws-ack', { replace: true });
 persist(false);
 }
-
 /* ------------------------------------------------------------- загрузка */
 function load() {
 let local = null;
@@ -144,7 +134,6 @@ return res.json();
 .catch(e => console.warn(`[WidgetCore:${ctx.widgetId}] /api/config недоступен:`, e.message))
 .finally(() => ctx.hooks.connectWS());
 }
-
 /* -------------------------------------------------------------- запись */
 /** Запись настроек виджета: отправляются ТОЛЬКО изменённые ключи. */
 function updateWidgetConfig(widgetId, newWidgetData) {
@@ -164,7 +153,6 @@ if (countOps(ops) === 0) return true;
 queueOps(ops);
 return true;
 }
-
 function queueOps(ops) {
 Object.assign(state.pendingOps, ops);
 if (state.writeTimer) clearTimeout(state.writeTimer);
@@ -173,7 +161,6 @@ state.writeTimer = null;
 flushOps();
 }, WRITE_COALESCE_MS);
 }
-
 function flushOps() {
 const ops = state.pendingOps;
 state.pendingOps = {};
@@ -186,7 +173,6 @@ return;
 // Офлайн / file:// — сохраняем снимок, соседи подхватят через storage-событие.
 persist(true);
 }
-
 /** Снимок пишет мастер либо первый авторитетный кадр. */
 function persist(force) {
 if (!isPlainObject(state.globalConfig)) return;
@@ -198,12 +184,10 @@ try { localStorage.setItem(CONFIG_KEY, JSON.stringify(state.globalConfig)); }
 catch (e) { console.warn(`[WidgetCore:${ctx.widgetId}] Снимок не сохранён:`, e.message); }
 }, force ? 0 : PERSIST_DEBOUNCE_MS);
 }
-
 function shutdown() {
 if (state.writeTimer) { clearTimeout(state.writeTimer); state.writeTimer = null; }
 if (state.persistTimer) { clearTimeout(state.persistTimer); state.persistTimer = null; }
 }
-
 return {
 get globalConfig() { return state.globalConfig; },
 get rev() { return state.rev; },

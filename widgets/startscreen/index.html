@@ -1,8 +1,11 @@
+<!-- ФАЙЛ: widgets/startscreen/index.html -->
 <!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
 <title>Clean Start Screen</title>
+<!-- Общий колодец чата: материал и заголовок одни на все сцены -->
+<link rel="stylesheet" href="../shared/sceneChatWell.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -25,15 +28,9 @@
 <span id="footer-text">Заваривайте чаёк, скоро начинаем</span> <span class="dot-spacer">•</span> <span id="starting-timer" class="accent-timer">05:00</span>
 </div>
 </div>
-<div class="clean-card chat-panel" id="chat-panel">
-<div class="chat-title">
-<span class="pulse-dot green-dot"></span> <span id="chat-title-text">Чат трансляции</span>
-</div>
-<div class="chat-placeholder">
-<span class="chat-placeholder-dot"></span>
-<span id="chat-hint-text">Здесь появится чат трансляции</span>
-</div>
-</div>
+<!-- Колодец чата: заголовок ставит shared/sceneChatWell.js, тело пустое —
+     поверх рисует виджет чата. Геометрия — в style.css (#chat-well). -->
+<div class="sc-well" id="chat-well"></div>
 </div>
 <script src="../shared/tmi.min.js"></script>
 <script type="module" src="script.js"></script>

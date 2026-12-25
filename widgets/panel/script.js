@@ -1,30 +1,70 @@
-/* ФАЙЛ: widgets/panel/script.js — v2 (+ карточка «Сцены OBS»: горячий рефреш с телефона) */
+// ФАЙЛ: widgets/panel/script.js
+/* ФАЙЛ: widgets/panel/script.js — v4 (устаревшие контролы скрыты)
+* МОБИЛЬНАЯ ПАНЕЛЬ МОДЕРАТОРА.
+*
+* НОВОЕ В v4: контролы из DEPRECATED_FIELDS (data/configContract.js) больше
+* не рисуются. Значение ключа остаётся в конфиге — сервер его нормализует,
+* данные не теряются, — но ручки, которая ничего не делает, в интерфейсе нет.
+* Первый такой ключ: chatHint у экранов сцен (заглушка в колодце чата удалена,
+* колодец унифицирован под общий widgets/shared/sceneChatWell.js).
+*
+* СОХРАНЕНО ИЗ v3: hello (widget:'panel', source:'preview', proto:2),
+* приём CONFIG_PATCH / CONFIG_ACK через applyOps, ревизии + ресинк при разрыве,
+* запись настроек ПАТЧЕМ одного ключа, режимы Live/Команды, карточка сцен,
+* добавление трека, тосты.
+*/
 import { widgetsManifest } from '/data/widgetsManifest.js';
+import { isPlainObject, applyOps } from '/js/utils/configOps.js';
+import { deprecatedKeysFor } from '/data/configContract.js';
+
 let ws = null;
+let helloTimer = null;
 let config = { widgets: {} };
+let configRev = 0;
 let currentMode = 'ws';
 let scenesRefreshTimer = null;
+
+const INSTANCE_ID = 'panel-' + Math.random().toString(36).slice(2, 9);
+const PROTO = 2;
+const HELLO_MS = 5000;
+
 const statusEl = document.getElementById('status');
 const container = document.getElementById('widgets-container');
 const toast = document.getElementById('toast');
+
 document.getElementById('btn-ws').addEventListener('click', (e) => setMode('ws', e.target));
 document.getElementById('btn-chat').addEventListener('click', (e) => setMode('chat', e.target));
+
+/** Контролы виджета без выведенных из эксплуатации ключей. */
+const controlsCache = new Map();
+function visibleControls(widget) {
+const id = String(widget.id || '').toLowerCase();
+if (controlsCache.has(id)) return controlsCache.get(id);
+const dead = new Set(deprecatedKeysFor(id));
+const list = widget.controls.filter(c => c.type === 'button' || !dead.has(c.key));
+controlsCache.set(id, list);
+return list;
+}
+
 function setMode(mode, targetBtn) {
 currentMode = mode;
 document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
 targetBtn.classList.add('active');
 }
+
 function showToast(text) {
 toast.textContent = text;
 toast.classList.add('show');
 setTimeout(() => toast.classList.remove('show'), 3000);
 }
+
 function setScenesBtnBusy(busy) {
 const btn = document.getElementById('panel-refresh-scenes');
 if (!btn) return;
 btn.disabled = busy;
 btn.textContent = busy ? '⏳ Перезагрузка сцен...' : '⟳ Перезагрузить сцены';
 }
+
 function renderUI() {
 const scenesCard = `
 <div class="card">
@@ -38,8 +78,7 @@ const scenesCard = `
 </div>`;
 container.innerHTML = scenesCard + widgetsManifest.map(widget => {
 const widgetConfig = config.widgets[widget.id] || {};
-let controlsHtml = widget.controls.map(control => {
-// ИСПОЛНЯЕМЫЕ КНОПКИ В ПАНЕЛИ
+let controlsHtml = visibleControls(widget).map(control => {
 if (control.type === 'button') {
 return `
 <div class="control-group">
@@ -71,7 +110,6 @@ ${control.type === 'range' ? `<span id="val-${widget.id}-${control.key}">${val}<
 ${inputHtml}
 </div>`;
 }).join('');
-// КАСТОМНЫЙ ИНЖЕКТ ДЛЯ ПЛЕЕРА (Возвращаем поле ввода треков для телефонов)
 if (widget.id === 'player') {
 const addTrackHtml = `
 <div class="control-group">
@@ -88,12 +126,59 @@ controlsHtml = addTrackHtml + controlsHtml;
 }
 return `<div class="card"><h2 class="card-title">${widget.title}</h2>${controlsHtml}</div>`;
 }).join('');
+syncInputs();
 }
+
+/** Точечная синхронизация полей из текущего config (без перерисовки layout). */
+function syncInputs() {
+widgetsManifest.forEach(w => visibleControls(w).forEach(c => {
+if (c.type === 'button') return;
+const input = document.querySelector(`[data-widget="${w.id}"][data-key="${c.key}"]`);
+if (!input || document.activeElement === input) return;
+const newVal = (config.widgets[w.id] || {})[c.key] ?? c.default;
+let changed = false;
+if (input.type === 'checkbox') {
+const isChecked = newVal === true || String(newVal) === 'true';
+if (input.checked !== isChecked) { input.checked = isChecked; changed = true; }
+} else if (input.value !== String(newVal)) {
+input.value = newVal;
+changed = true;
+if (c.type === 'range') {
+const lbl = document.getElementById(`val-${w.id}-${c.key}`);
+if (lbl) lbl.textContent = newVal;
+}
+}
+if (changed) {
+const group = input.closest('.control-group');
+if (group) { group.classList.remove('flash-update'); void group.offsetWidth; group.classList.add('flash-update'); }
+}
+}));
+}
+
+function applySnapshot(data, rev) {
+if (!isPlainObject(data)) return;
+config = data;
+if (!isPlainObject(config.widgets)) config.widgets = {};
+const r = Number(rev ?? data.rev);
+if (Number.isFinite(r)) configRev = r;
+syncInputs();
+}
+
+function applyPatch(ops, rev) {
+if (!isPlainObject(ops)) return;
+const nextRev = Number(rev) || 0;
+if (nextRev && nextRev <= configRev) return;
+const gap = nextRev > configRev + 1;
+config = applyOps(isPlainObject(config) ? config : { widgets: {} }, ops);
+configRev = nextRev || (configRev + 1);
+syncInputs();
+if (gap && ws && ws.readyState === 1) ws.send(JSON.stringify({ event: 'CONFIG_REQUEST' }));
+}
+
 // ОБРАБОТЧИК КНОПОК ДЕЙСТВИЙ
 container.addEventListener('click', (e) => {
 const btn = e.target.closest('.panel-btn-action');
 if (btn) {
-// 0. Горячий рефреш сцен
 if (btn.id === 'panel-refresh-scenes') {
 if (ws && ws.readyState === WebSocket.OPEN) {
 ws.send(JSON.stringify({ event: 'WIDGET_ACTION', action: 'SCENES_REFRESH', payload: { widgets: 'all', origin: 'panel' } }));
@@ -106,7 +191,6 @@ showToast('Нет подключения к стриму!');
 }
 return;
 }
-// 1. Кастомная кнопка добавления трека
 if (btn.id === 'panel-btn-add-track') {
 const input = document.getElementById('panel-add-track-input');
 if (input && input.value.trim() !== '') {
@@ -124,7 +208,6 @@ showToast('Нет подключения к стриму!');
 }
 return;
 }
-// 2. Стандартные кнопки из манифеста
 const action = btn.getAttribute('data-action');
 const payload = JSON.parse(btn.getAttribute('data-payload') || '{}');
 if (ws && ws.readyState === WebSocket.OPEN) {
@@ -135,7 +218,8 @@ showToast('Нет подключения к стриму!');
 }
 }
 });
-// ОБРАБОТЧИК ИНПУТОВ НАСТРОЕК
+
+// ОБРАБОТЧИК ИНПУТОВ НАСТРОЕК: запись уходит ПАТЧЕМ одного ключа.
 function handleInput(e) {
 const target = e.target;
 if (!target.hasAttribute('data-widget')) return;
@@ -151,13 +235,14 @@ if (currentMode === 'ws') {
 if (!config.widgets[widgetId]) config.widgets[widgetId] = {};
 config.widgets[widgetId][key] = value;
 if (ws && ws.readyState === WebSocket.OPEN) {
-ws.send(JSON.stringify({ event: 'UPDATE_CONFIG', data: config }));
+ws.send(JSON.stringify({
+event: 'UPDATE_CONFIG',
+patch: { [`widgets.${widgetId}.${key}`]: value },
+baseRev: configRev
+}));
 }
 } else {
-if (!cmd) {
-showToast('У этой настройки нет чат-команды');
-return;
-}
+if (!cmd) { showToast('У этой настройки нет чат-команды'); return; }
 let cmdValue = value;
 if (target.type === 'checkbox') cmdValue = value ? 'on' : 'off';
 const fullCmd = `${cmd} ${cmdValue}`;
@@ -167,72 +252,63 @@ navigator.clipboard.writeText(fullCmd)
 }
 }
 container.addEventListener('input', handleInput);
+
+function hello() {
+if (!ws || ws.readyState !== 1) return;
+try {
+ws.send(JSON.stringify({
+event: 'WIDGET_HELLO',
+widget: 'panel',
+source: 'preview',
+instanceId: INSTANCE_ID,
+master: false,
+proto: PROTO,
+rev: configRev
+}));
+} catch (e) { /* сокет закрылся */ }
+}
+
 async function init() {
 try {
 const res = await fetch('/api/config');
 config = await res.json();
+configRev = Number(config.rev) || 0;
 renderUI();
 connectWS();
 } catch (e) {
 statusEl.textContent = 'Ошибка загрузки';
 }
 }
+
 function connectWS() {
 const protocol = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
 ws = new WebSocket(protocol + window.location.host);
 ws.onopen = () => {
 statusEl.textContent = 'Online';
 statusEl.classList.add('online');
+hello();
+if (helloTimer) clearInterval(helloTimer);
+helloTimer = setInterval(hello, HELLO_MS);
 };
 ws.onmessage = (event) => {
 try {
 const msg = JSON.parse(event.data);
-if (msg.event === 'CONFIG_UPDATED') {
-config = msg.data;
-widgetsManifest.forEach(w => w.controls.forEach(c => {
-if (c.type === 'button') return;
-const input = document.querySelector(`[data-widget="${w.id}"][data-key="${c.key}"]`);
-if (input && document.activeElement !== input) {
-const newVal = config.widgets[w.id]?.[c.key] ?? c.default;
-let isChanged = false;
-if (input.type === 'checkbox') {
-const isChecked = newVal === true || String(newVal) === 'true';
-if (input.checked !== isChecked) {
-input.checked = isChecked;
-isChanged = true;
-}
-} else {
-if (input.value !== String(newVal)) {
-input.value = newVal;
-isChanged = true;
-if (c.type === 'range') {
-const valLabel = document.getElementById(`val-${w.id}-${c.key}`);
-if (valLabel) valLabel.textContent = newVal;
-}
-}
-}
-if (isChanged) {
-const group = input.closest('.control-group');
-if (group) {
-group.classList.remove('flash-update');
-void group.offsetWidth;
-group.classList.add('flash-update');
-}
-}
-}
-}));
-}
-else if (msg.event === 'WIDGET_ACTION' && msg.action === 'SCENES_REFRESH_RESULT') {
+if (msg.event === 'CONFIG_UPDATED') { applySnapshot(msg.data, msg.rev); return; }
+if (msg.event === 'CONFIG_PATCH') { applyPatch(msg.ops, msg.rev); return; }
+if (msg.event === 'CONFIG_ACK') { applyPatch(msg.ops, msg.rev); return; }
+if (msg.event === 'WIDGET_ACTION' && msg.action === 'SCENES_REFRESH_RESULT') {
 if (scenesRefreshTimer) { clearTimeout(scenesRefreshTimer); scenesRefreshTimer = null; }
 setScenesBtnBusy(false);
 showToast((msg.payload && msg.payload.message) || 'Сцены перезагружены');
 }
-} catch (e) {}
+} catch (e) { /* битый кадр игнорируем */ }
 };
 ws.onclose = () => {
 statusEl.textContent = 'Offline';
 statusEl.classList.remove('online');
+if (helloTimer) { clearInterval(helloTimer); helloTimer = null; }
 setTimeout(connectWS, 2000);
 };
 }
+
 init();

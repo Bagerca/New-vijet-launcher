@@ -1,18 +1,12 @@
 // ФАЙЛ: js/views/perf/template.js
-/* ФАЙЛ: js/views/perf/template.js — v3
-* ЧИСТАЯ РАЗМЕТКА ЭКРАНА. Возвращает HTML-строку, ничего не монтирует.
-* Стили — css/views/perf.css (pf-) и css/views/probe.css (pb-).
-*
-* НОВОЕ В v3: секция зонда стала точкой монтирования #pf-probe-root.
-* Её содержимое целиком строит probePanel.js — там и полоса сцен,
-* и постоянная панель управления, и таблица, и карта сцен, и карточка виджета.
-* Остальная разметка экрана не изменилась.
+/* ФАЙЛ: js/views/perf/template.js — v4.1 (строка «FPS частиц» удалена из карточки лаунчера)
+* ЧИСТАЯ РАЗМЕТКА ЭКРАНА. СОХРАНЕНО ИЗ v4: строка «Служебные доставки»
+* (разрез serviceOut / out из метрик v3).
 */
 import { DURATIONS, DEFAULT_DURATION, BARS } from './constants.js';
 import { ic, esc } from './format.js';
-
 function tile(o) {
-  return `
+return `
 <div class="pf-tile is-${o.tone || 'info'}" data-pf-tile="${o.id}">
 <span class="pf-tile-ic">${ic(o.icon)}</span>
 <span class="pf-tile-body">
@@ -22,26 +16,22 @@ function tile(o) {
 </span>
 </div>`;
 }
-
 function barsHtml() {
-  let out = '';
-  for (let i = 0; i < BARS; i++) {
-    out += `<span class="pf-bar"><i class="pf-bar-out"></i><i class="pf-bar-in"></i></span>`;
-  }
-  return out;
+let out = '';
+for (let i = 0; i < BARS; i++) {
+out += `<span class="pf-bar"><i class="pf-bar-out"></i><i class="pf-bar-in"></i></span>`;
 }
-
+return out;
+}
 export function renderScreen() {
-  const durations = DURATIONS.map(d => `
+const durations = DURATIONS.map(d => `
 <button class="pf-seg-btn ${d === DEFAULT_DURATION ? 'is-active' : ''}" type="button" data-pf-dur="${d}" aria-pressed="${d === DEFAULT_DURATION}">${d} с</button>`).join('');
-
-  return `
+return `
 <div class="pf-root" id="pf-root">
 <header class="view-header">
 <h1 class="view-title">${ic('flask')} Производительность</h1>
 <p class="view-subtitle">Замер нагрузки шины, бэкенда и самих виджетов. Инструмент наблюдает — ничего не меняет.</p>
 </header>
-
 <section class="pf-card">
 <div class="pf-toolbar">
 <span class="pf-live" id="pf-live"><span class="pf-live-dot"></span><span id="pf-live-text">Подключение…</span></span>
@@ -56,7 +46,6 @@ export function renderScreen() {
 <span class="pf-progress-text" id="pf-progress-text">Замер…</span>
 </div>
 </section>
-
 <div class="pf-tiles">
 ${tile({ id: 'in', icon: 'download', label: 'Входящие кадры', sub: 'сообщений в секунду', tone: 'info' })}
 ${tile({ id: 'out', icon: 'queue', label: 'Исходящие доставки', sub: 'пробуждений CEF в секунду', tone: 'hot' })}
@@ -65,7 +54,6 @@ ${tile({ id: 'cpu', icon: 'monitor', label: 'CPU бэкенда', sub: 'доля
 ${tile({ id: 'rss', icon: 'box', label: 'Память бэкенда', sub: 'RSS процесса', tone: 'info' })}
 ${tile({ id: 'clients', icon: 'obs', label: 'Клиенты шины', sub: 'процессов на связи', tone: 'info' })}
 </div>
-
 <section class="pf-card">
 <header class="pf-card-head">
 <h3 class="pf-card-title">${ic('history')} Нагрузка по секундам</h3>
@@ -78,7 +66,6 @@ ${tile({ id: 'clients', icon: 'obs', label: 'Клиенты шины', sub: 'п�
 <div class="pf-chart" id="pf-chart">${barsHtml()}</div>
 <p class="pf-note">Каждый столбик — одна секунда. Высокий розовый при низком зелёном = одно сообщение будит все процессы OBS.</p>
 </section>
-
 <div class="pf-grid">
 <section class="pf-card">
 <header class="pf-card-head"><h3 class="pf-card-title">${ic('terminal')} Топ действий шины</h3><span class="pf-badge" id="pf-act-total">0</span></header>
@@ -93,9 +80,7 @@ ${tile({ id: 'clients', icon: 'obs', label: 'Клиенты шины', sub: 'п�
 <p class="pf-note">Сколько процессов разбудило каждое действие. Строка с большим числом доставок при малом входе — первый кандидат на адресную рассылку.</p>
 </section>
 </div>
-
 <section class="pf-card pf-probe-card" id="pf-probe-root"></section>
-
 <div class="pf-grid">
 <section class="pf-card">
 <header class="pf-card-head"><h3 class="pf-card-title">${ic('layers')} Кто шумит</h3><span class="pf-badge" id="pf-widget-total">0</span></header>
@@ -108,20 +93,18 @@ ${tile({ id: 'clients', icon: 'obs', label: 'Клиенты шины', sub: 'п�
 <div class="pf-kv-row"><span>Принято событий</span><b id="pf-l-count">0</b></div>
 <div class="pf-kv-row"><span>Событий в секунду</span><b id="pf-l-rate">0.0</b></div>
 <div class="pf-kv-row"><span>Виджетов в OBS</span><b id="pf-l-obs">0</b></div>
+<div class="pf-kv-row"><span>Служебные доставки</span><b id="pf-l-service">—</b></div>
 <div class="pf-kv-row"><span>Анимаций всего</span><b id="pf-l-anims">—</b></div>
 <div class="pf-kv-row"><span>Макс. нагрузка виджета</span><b id="pf-l-load">—</b></div>
-<div class="pf-kv-row"><span>FPS частиц</span><b id="pf-l-fps">—</b></div>
 <div class="pf-kv-row"><span>Опрос инструмента</span><b id="pf-l-poll">1 req/с</b></div>
 </div>
 <p class="pf-note">Это собственный main-thread лаунчера: столько обработчиков он выполняет. При закрытом экране опрос останавливается.</p>
 </section>
 </div>
-
 <section class="pf-card">
 <header class="pf-card-head"><h3 class="pf-card-title">${ic('alertTriangle')} Что видно по цифрам</h3></header>
 <div class="pf-findings" id="pf-findings"></div>
 </section>
-
 <section class="pf-card">
 <header class="pf-card-head">
 <h3 class="pf-card-title">${ic('flask')} Протокол «до / после»</h3>

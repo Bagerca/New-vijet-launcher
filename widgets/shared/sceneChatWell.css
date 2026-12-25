@@ -1,0 +1,196 @@
+/* ФАЙЛ: widgets/shared/sceneChatWell.css — v2
+* ЕДИНЫЙ КОЛОДЕЦ ЧАТА ДЛЯ ВСЕХ СЦЕН: «Начало», «Конец», «Общение».
+*
+* ЧТО ИСПРАВЛЕНО ПРОТИВ v1 — РАЗНЫЙ ШРИФТ ЗАГОЛОВКА НА СЦЕНАХ:
+*   v1 объявлял размер, вес и трекинг, но НЕ font-family. Шрифт наследовался
+*   от страницы: startscreen/endscreen импортировали shared/fonts.css и ставили
+*   body { font-family: var(--font-display) } → Montserrat, а bg/style.css не делал
+*   ни того, ни другого → заголовок на «Общении» рисовался системным serif-фолбэком
+*   CEF. Теперь компонент владеет своей типографикой сам: импортирует fonts.css и
+*   объявляет font-family на .sc-well. Хост-страница больше не может на него влиять.
+*
+* НОВЫЙ ВИД ЗАГОЛОВКА (по запросу — центрирование и не только):
+*   • композиция по центру: тонкие линейки слева и справа, между ними «плашка»
+*     из пульс-точки и заголовка — группа центрируется как одно целое;
+*   • вместо плоской серой границы — градиентный разделитель, собранный из двух
+*     акцентов сцены (зелёный → розовый) с растворением к краям;
+*   • мягкая подсветка сверху: колодец читается «освещённым» из-за кадра;
+*   • трекинг 1.6px с оптической компенсацией хвостового пробела.
+*
+* ПРОИЗВОДИТЕЛЬНОСТЬ: пульс переехал с box-shadow на transform+opacity
+* псевдоэлемента-кольца. box-shadow анимируется перерисовкой каждый кадр;
+* кольцо композируется. Одна анимация на колодец, в скрытом состоянии — ноль.
+*
+* ГЕОМЕТРИЯ ПРИНАДЛЕЖИТ СЦЕНЕ: --well-x / --well-y / --well-w / --well-h
+* задаются на #chat-well в style.css виджета (футпринт источника чата).
+* ЦВЕТА НАСЛЕДУЮТСЯ: --accent-green (точка, начало разделителя) и
+* --accent-pink (подсвет снизу, конец разделителя) — их ставят script.js
+* виджетов и новогодняя тема.
+*/
+
+@import url('./fonts.css');
+
+.sc-well {
+--_pad: var(--well-pad, 20px);
+--_radius: var(--well-radius, 40px);
+--_ink: var(--well-ink, #121212);
+--_dot: var(--accent-green, #00ff66);
+--_tint: var(--accent-pink, #ff007f);
+--_rule: rgba(18, 18, 18, 0.16);
+
+position: absolute;
+left: var(--well-x, 1390px);
+top: var(--well-y, 70px);
+width: var(--well-w, 500px);
+height: var(--well-h, 980px);
+z-index: 2;
+
+box-sizing: border-box;
+padding: var(--_pad);
+overflow: hidden;
+pointer-events: none;
+border-radius: var(--_radius);
+
+/* Собственная типографика: не зависит от body хост-страницы. */
+font-family: var(--font-display, 'Montserrat', 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif);
+
+background: linear-gradient(180deg,
+rgba(255, 255, 255, 0.93) 0%,
+rgba(255, 255, 255, 0.74) 130px,
+rgba(255, 244, 249, 0.66) 100%);
+backdrop-filter: blur(22px);
+-webkit-backdrop-filter: blur(22px);
+
+/* Фолбэк без color-mix (старый CEF): фиксированный розовый подсвет. */
+box-shadow:
+0 44px 110px rgba(40, 0, 30, 0.14),
+0 12px 34px rgba(40, 0, 30, 0.08),
+inset 0 0 0 1px rgba(255, 255, 255, 0.95),
+inset 0 -40px 80px rgba(255, 0, 127, 0.07);
+box-shadow:
+0 44px 110px rgba(40, 0, 30, 0.14),
+0 12px 34px rgba(40, 0, 30, 0.08),
+inset 0 0 0 1px rgba(255, 255, 255, 0.95),
+inset 0 -40px 80px color-mix(in srgb, var(--_tint) 7%, transparent);
+
+opacity: 1;
+visibility: visible;
+transition: opacity 0.45s ease, visibility 0.45s ease;
+}
+
+/* Мягкий свет сверху: заголовок не «висит» на плоском стекле. */
+.sc-well::before {
+content: '';
+position: absolute;
+left: 0; right: 0; top: 0;
+height: 130px;
+pointer-events: none;
+background: radial-gradient(120% 100% at 50% 0%, rgba(0, 255, 102, 0.09) 0%, transparent 72%);
+background: radial-gradient(120% 100% at 50% 0%, color-mix(in srgb, var(--_dot) 11%, transparent) 0%, transparent 72%);
+}
+
+/* ---------------- заголовок: центрированная композиция ---------------- */
+.sc-well-head {
+position: relative;
+z-index: 2;
+display: flex;
+align-items: center;
+gap: 14px;
+padding: 2px 0 16px;
+}
+
+/* Линейки по бокам: растворяются наружу, держат заголовок по центру. */
+.sc-well-rule {
+flex: 1 1 0;
+min-width: 10px;
+height: 1px;
+border-radius: 1px;
+}
+.sc-well-rule-l { background: linear-gradient(90deg, transparent, var(--_rule)); }
+.sc-well-rule-r { background: linear-gradient(270deg, transparent, var(--_rule)); }
+
+/* Точка + заголовок центрируются как одна группа. */
+.sc-well-plate {
+display: inline-flex;
+align-items: center;
+gap: 10px;
+flex: 0 1 auto;
+min-width: 0;
+}
+
+.sc-well-title {
+min-width: 0;
+overflow: hidden;
+text-overflow: ellipsis;
+white-space: nowrap;
+font-size: 20px;
+font-weight: 800;
+line-height: 1.2;
+letter-spacing: 1.6px;
+/* Трекинг добавляет пробел после последней буквы — гасим его,
+   иначе центрированная строка оптически уходит влево. */
+margin-right: -1.6px;
+text-transform: uppercase;
+color: var(--_ink);
+}
+
+/* ---------------- пульс: кольцо на композиторе ---------------- */
+.sc-well-dot {
+position: relative;
+flex-shrink: 0;
+width: 9px;
+height: 9px;
+border-radius: 50%;
+background: var(--_dot);
+}
+.sc-well-dot::after {
+content: '';
+position: absolute;
+inset: -4px;
+border-radius: 50%;
+border: 1.5px solid var(--_dot);
+opacity: 0.5;
+transform: scale(0.6);
+animation: scWellRing 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+@keyframes scWellRing {
+0%   { transform: scale(0.55); opacity: 0.55; }
+70%  { transform: scale(1.5);  opacity: 0; }
+100% { transform: scale(1.5);  opacity: 0; }
+}
+
+/* ---------------- градиентный разделитель ---------------- */
+.sc-well-line {
+position: relative;
+z-index: 2;
+display: block;
+height: 2px;
+border-radius: 2px;
+background: linear-gradient(90deg,
+transparent 0%,
+var(--_dot) 24%,
+var(--_tint) 76%,
+transparent 100%);
+opacity: 0.5;
+}
+
+/* ---------------- скрытое состояние ----------------
+* Колодец прячется мастер-тумблером чата (или настройкой экрана).
+* visibility:hidden сам по себе анимацию не останавливает — гасим явно,
+* чтобы невидимый элемент не держал композитор в работе. */
+.sc-well.is-hidden {
+opacity: 0;
+visibility: hidden;
+}
+.sc-well.is-hidden .sc-well-dot::after {
+animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+.sc-well { transition: none; }
+.sc-well-dot::after {
+animation: none;
+opacity: 0.32;
+transform: scale(1);
+}
+}

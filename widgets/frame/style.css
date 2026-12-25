@@ -1,64 +1,84 @@
-/* ФАЙЛ: widgets/frame/style.css */
-
+/* ФАЙЛ: widgets/frame/style.css — v2 (контейнер центрирован в браузер-источнике)
+*
+* ЧТО ИСПРАВЛЕНО ПРОТИВ v1 («верхушка новогодней темы обрезается»):
+*   body был flex-центрирован, но БЕЗ высоты. Его высота равнялась высоте
+*   контента (720px), поэтому align-items:center по вертикали не работал:
+*   контейнер прижимался к верху источника 1400×850 (viewport y = 0).
+*   Декор темы рисуется ВЫШЕ контейнера — снег top:-30, гирлянда top:-20,
+*   хвойные искры угловых композиций уходят до −43px. Всё это срезалось
+*   границей браузер-источника, и гирлянда выглядела обрубленной.
+*
+*   Теперь body height:100vh → контейнер 1280×720 стоит ровно по центру
+*   источника 1400×850: поля 60px по горизонтали, 65px по вертикали.
+*   65px сверху покрывают декор с запасом; 65px снизу хватает лисе
+*   (bottom:-10 + scale 2.24) и мишуре (top:40 + height:680).
+*
+*   Побочный эффект (нужный): превью дашборда рамки уже рисовало мок камеры
+*   по центру (.fd-cam-mock top:50%/left:50%) — теперь настоящий виджет
+*   совпадает с превью один в один.
+*
+* СВЯЗЬ С РАСКЛАДКОЙ. data/pack-manifest.json → devices.frameViewport.y = 65,
+* а строки widget:frame компенсированы по Y, чтобы проём рамки на сценах
+* «Общение» и «Игра» не сместился ни на пиксель:
+*   Общение: y 140 → 75    (scale 1,    65 × 1    = 65)
+*   Игра:    y 159 → 140.8 (scale 0.28, 65 × 0.28 = 18.2)
+* Компенсацию выполняет tools/center-frame.js (идемпотентно, с проверкой
+* проёмов до/после). Геометрия вебки считается от frameRow + frameViewport,
+* поэтому её золотые строки и cover-fit остаются прежними.
+*/
 :root {
-  --color-1: #00ff66;
-  --color-2: #ff007f;
-  --f-main: #f97316;     
-  --f-shadow: #c2410c;   
-  --f-white: #f8fafc;    
-  --f-black: #0f172a;    
-  --f-pink: #f472b6;     
-  --transition-speed: 0.4s;
+--color-1: #00ff66;
+--color-2: #ff007f;
+--f-main: #f97316;
+--f-shadow: #c2410c;
+--f-white: #f8fafc;
+--f-black: #0f172a;
+--f-pink: #f472b6;
+--transition-speed: 0.4s;
 }
-
-body { 
-    margin: 0; padding: 0; overflow: hidden; background: transparent; 
-    display: flex; align-items: center; justify-content: center;
+body {
+margin: 0; padding: 0;
+/* Высота обязательна: без неё flex не центрирует по вертикали. */
+width: 100vw; height: 100vh;
+overflow: hidden; background: transparent;
+display: flex; align-items: center; justify-content: center;
 }
-
 #webcam-container {
-  position: relative;
-  width: 1280px;   
-  height: 720px;   
-  border-radius: 24px; 
-  transition: opacity 0.4s ease; 
-  z-index: 5; 
+position: relative;
+width: 1280px;
+height: 720px;
+border-radius: 24px;
+transition: opacity 0.4s ease;
+z-index: 5;
 }
-
 #webcam-frame {
-  --frame-thickness: 12px; /* Было 8px, теперь 12px (толще в 1.5 раза) */
-  --frame-radius: 24px;
-  position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-  border: var(--frame-thickness) solid transparent; border-radius: var(--frame-radius);
-  box-sizing: border-box; transition: border-width 0.5s ease, border-radius 0.5s ease; z-index: 2;
+--frame-thickness: 12px; /* Было 8px, теперь 12px (толще в 1.5 раза) */
+--frame-radius: 24px;
+position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+border: var(--frame-thickness) solid transparent; border-radius: var(--frame-radius);
+box-sizing: border-box; transition: border-width 0.5s ease, border-radius 0.5s ease; z-index: 2;
 }
-
 #webcam-frame::before {
-  content: ''; position: absolute;
-  top: calc(var(--frame-thickness) * -1); left: calc(var(--frame-thickness) * -1);
-  right: calc(var(--frame-thickness) * -1); bottom: calc(var(--frame-thickness) * -1);
-  border-radius: calc(var(--frame-radius) + var(--frame-thickness)); padding: var(--frame-thickness);
-  background: linear-gradient(135deg, var(--color-1), var(--color-2), var(--color-1), var(--color-2));
-  background-size: 300% 300%;
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor; mask-composite: exclude;
-  animation: frameGradientMove 5s linear infinite; pointer-events: none;
+content: ''; position: absolute;
+top: calc(var(--frame-thickness) * -1); left: calc(var(--frame-thickness) * -1);
+right: calc(var(--frame-thickness) * -1); bottom: calc(var(--frame-thickness) * -1);
+border-radius: calc(var(--frame-radius) + var(--frame-thickness)); padding: var(--frame-thickness);
+background: linear-gradient(135deg, var(--color-1), var(--color-2), var(--color-1), var(--color-2));
+background-size: 300% 300%;
+-webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+-webkit-mask-composite: xor; mask-composite: exclude;
+animation: frameGradientMove 5s linear infinite; pointer-events: none;
 }
-
 @keyframes frameGradientMove { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
-
 #pet-container {
-  position: absolute; bottom: -10px; right: 60px; width: 140px; height: 140px;
-  transform: scale(2.24); transform-origin: bottom center; transition: opacity 0.5s ease;
-  z-index: 15; pointer-events: none;
+position: absolute; bottom: -10px; right: 60px; width: 140px; height: 140px;
+transform: scale(2.24); transform-origin: bottom center; transition: opacity 0.5s ease;
+z-index: 15; pointer-events: none;
 }
-
 #pet-container.hidden { opacity: 0 !important; }
-
 @keyframes jumpContainer { 0% { transform: scale(2.24) translateY(0); } 100% { transform: scale(2.24) translateY(-4px); } }
 @keyframes bounceContainer { 0% { transform: scale(2.24) translateY(0); } 100% { transform: scale(2.24) translateY(-2px); } }
 @keyframes shiverContainer { 0% { transform: scale(2.24) translateX(-1px); } 100% { transform: scale(2.24) translateX(1px); } }
-
 .joint { transition: transform var(--transition-speed) cubic-bezier(0.34, 1.56, 0.64, 1), opacity var(--transition-speed) ease; }
 .fox-part { position: absolute; background-color: var(--f-main); border-radius: 2px; }
 .tail-pos { position: absolute; bottom: 10px; left: 10px; width: 50px; height: 30px; transform-origin: right bottom; }
@@ -98,7 +118,6 @@ body {
 .arm-paw { position: absolute; bottom: 0; width: 100%; height: 6px; background-color: var(--f-white); }
 .item-cookie { position: absolute; top: 6px; left: -14px; width: 28px; height: 28px; background: #E29E57; border-radius: 50%; box-shadow: inset -4px -4px 0 rgba(139, 69, 19, 0.2); opacity: 0; z-index: 3; transition: opacity 0.3s; }
 .item-cookie::after { content: ''; position: absolute; width: 6px; height: 6px; background: #5C3A21; border-radius: 50%; top: 5px; left: 5px; box-shadow: 12px 3px 0 -1px #5C3A21, 5px 12px 0 0 #5C3A21, 14px 13px 0 -1.5px #5C3A21; }
-
 .state-idle .head-anim { animation: idleHead 4s infinite ease-in-out; }
 .state-idle .tail-anim { animation: idleTail 5s infinite ease-in-out; }
 .state-idle .arm-pos { transform: rotate(15deg); } .state-idle .arm-r { transform: rotate(-15deg); }
@@ -142,16 +161,16 @@ body {
 @keyframes chewTongue { 0% { transform: translateY(0); } 100% { transform: translateY(2px); } }
 @keyframes cookieBite { 0% { transform: translateY(0) rotate(0deg) scale(1); } 100% { transform: translateY(-3px) rotate(-10deg) scale(0.95); } }
 .state-listen .head-pos { transform: translateY(2px) rotate(15deg); }
-.state-listen .arm-r { transform: rotate(140deg) translateY(-8px) translateX(4px); } 
+.state-listen .arm-r { transform: rotate(140deg) translateY(-8px) translateX(4px); }
 .state-listen .arm-l { transform: rotate(10deg); }
-.state-listen .ear-r { transform: rotate(15deg) scaleY(1.2); } 
+.state-listen .ear-r { transform: rotate(15deg) scaleY(1.2); }
 .state-listen .ear-l { transform: rotate(-30deg); }
 .state-listen .eyebrow-l { transform: rotate(15deg) translateY(2px); }
 .state-listen .eyebrow-r { transform: rotate(-10deg) translateY(-2px); }
 .state-listen .eye { height: 8px; border-radius: 50%; }
 .state-scared #pet-container { animation: shiverContainer 0.1s infinite; }
 .state-scared .head-pos { transform: translateY(10px); }
-.state-scared .arm-l { transform: rotate(-150deg) translateX(-8px); } 
+.state-scared .arm-l { transform: rotate(-150deg) translateX(-8px); }
 .state-scared .arm-r { transform: rotate(150deg) translateX(8px); }
 .state-scared .ear-l { transform: rotate(-50deg) translateY(6px); }
 .state-scared .ear-r { transform: rotate(50deg) translateY(6px); }
@@ -161,7 +180,7 @@ body {
 .state-sleep .body-pos { transform: translateY(8px) scaleY(0.8); }
 .state-sleep .body-anim { animation: breatheDeep 3s infinite alternate ease-in-out; }
 .state-sleep .head-pos { transform: translateY(14px) rotate(10deg); }
-.state-sleep .arm-l { transform: rotate(-90deg) translateY(10px); } 
+.state-sleep .arm-l { transform: rotate(-90deg) translateY(10px); }
 .state-sleep .arm-r { transform: rotate(90deg) translateY(10px); }
 .state-sleep .tail-pos { transform: rotate(-40deg) translateY(15px); }
 .state-sleep .ear-l { transform: rotate(-30deg); }
@@ -173,7 +192,7 @@ body {
 .state-angry .arm-l { transform: rotate(30deg); } .state-angry .arm-r { transform: rotate(-30deg); }
 .state-angry .ear-l { transform: rotate(-40deg); } .state-angry .ear-r { transform: rotate(40deg); }
 .state-angry .eyebrow-l { transform: rotate(25deg) translateY(2px); } .state-angry .eyebrow-r { transform: rotate(-25deg) translateY(2px); }
-.state-angry .jaw-pos { transform: translateY(2px); background: var(--f-black); } 
+.state-angry .jaw-pos { transform: translateY(2px); background: var(--f-black); }
 .state-angry .eye { height: 4px; border-radius: 0; background: transparent; border-top: 4px solid var(--f-black); top: 18px; transform: rotate(10deg); }
 .state-angry .eye-r { transform: rotate(-10deg); }
 .state-bye #pet-container { animation: bounceContainer 1.5s infinite alternate ease-in-out; }

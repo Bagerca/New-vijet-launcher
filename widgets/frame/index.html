@@ -7,6 +7,9 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<!-- Контейнер 1280×720 центрируется в браузер-источнике 1400×850 (поля 60/65).
+     Запас сверху нужен новогоднему декору: снег и гирлянда рисуются выше
+     контейнера и раньше срезались границей источника. -->
 <div id="webcam-container">
 <!-- ИНТЕРАКТИВНЫЙ ПИТОМЕЦ (Разметка осталась прежней) -->
 <div id="pet-container" class="state-idle hidden">
@@ -20,8 +23,10 @@
 </div>
 <script src="../shared/tmi.min.js"></script>
 <script type="module" src="script.js"></script>
-<!-- Новогодняя тема: декоративная гирлянда. ВАЖНО: строго ПОСЛЕ script.js —
-модуль оборачивает уже установленный колбэк конфига WidgetCore. -->
-<script type="module" src="newyear/garland.js"></script>
+<!-- Новогодний декор подключается НЕ отсюда: его монтирует реестр тем
+     (widgets/themes/registry.js → newyear.frame) через decor-рантайм ядра.
+    _legacy newyear/garland.js удалён из разметки: он импортировал
+     isNewYearActive / NEWYEAR_GARLAND, которых в data/themes/newyear.js нет,
+     падал на линковке модуля и дублировал бы гирлянду. -->
 </body>
 </html>
