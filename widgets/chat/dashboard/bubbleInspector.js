@@ -1,23 +1,20 @@
 // ФАЙЛ: widgets/chat/dashboard/bubbleInspector.js
-/* ФАЙЛ: widgets/chat/dashboard/bubbleInspector.js — v1
-* ДЕТАЛЬНЫЙ ОСМОТР БАБЛА ПОВЕРХ ВЕРХНЕГО СТЕНДА.
+/* ФАЙЛ: widgets/chat/dashboard/bubbleInspector.js — v2
 *
-* Открывается кнопкой «Посмотреть» в панели кастомных баблов и живёт внутри
-* #dk-stage: тот же кадр, что и превью, но поверх него — увеличенный НАСТОЯЩИЙ
-* бабл, собранный боевым рендерером (createBubble), с реальными токенами,
-* флагами, аватаром, смайлами, ответом и фото.
+* НОВОЕ В v2:
+*   Пятый образец — «Ссылка»: настоящий YouTube-адрес, карточка собирается
+*   тем жеdecorateMessage + createBubble, что и в OBS. Осмотр показывает
+*   обложку, заголовок, описание, автора и длительность в увеличенном виде.
+*   Разбор вложений делегирован общей decorateMessage — фото и ссылки
+*   считаются одним кодом с боевым виджетом, без второй копии логики.
 *
-* Управление: масштаб −/+ (CSS zoom — раскладку тоже увеличивает, поэтому
-* скролл честный), четыре образца сообщения, повтор входной анимации,
-* закрытие кнопкой / Esc / кликом по фону.
-*
-* Осмотр не зависит от мастера: он показывает сам скин (customBubbles:false,
-* userSkins:{}), чтобы перекрытия не подменяли выбранный вид.
+* СОХРАНЕНО: масштаб −/+, четыре прежних образца, повтор входной анимации,
+*   закрытие кнопкой / Esc / кликом по фону, независимость от мастера.
 */
 import { normalizeChatConfig, chatTokens, chatFlags, tokensToStyle } from '../config.js';
 import { getSkin, customSkins } from '../skins.js';
 import { createBubble, unmountEffects } from '../runtime/bubbleRenderer.js';
-import { fromTest, detectImages, stripImageUrls } from '../runtime/messageSource.js';
+import { fromTest, decorateMessage } from '../runtime/messageSource.js';
 import { ic, esc } from './constants.js';
 
 const ZOOM_MIN = 0.6;
@@ -28,7 +25,8 @@ const SAMPLES = [
 { id: 'text', label: 'Текст', data: { user: 'BAGERcaa', color: '#8fd0e0', text: 'Привет из Hallownest! Сегодня идём за Заражением.', badges: { broadcaster: true } } },
 { id: 'emotes', label: 'Смайлы', data: { user: 'BAGERcaa', color: '#8fd0e0', text: 'Kappa LUL Keepo это было легендарно', badges: { mod: true } } },
 { id: 'reply', label: 'Ответ', data: { user: 'BAGERcaa', color: '#8fd0e0', text: 'да, сегодня до победы', badges: { subscriber: true }, reply: { user: 'ksusha__sher', color: '#ff4d85', text: 'го катку сегодня?' } } },
-{ id: 'photo', label: 'Фото', data: { user: 'BAGERcaa', color: '#8fd0e0', text: 'https://img.hishi.icu/post/niqPWkJ6QOu2FgNTQmllpQ', badges: { mod: true } } }
+{ id: 'photo', label: 'Фото', data: { user: 'BAGERcaa', color: '#8fd0e0', text: 'https://img.hishi.icu/post/niqPWkJ6QOu2FgNTQmllpQ', badges: { mod: true } } },
+{ id: 'link', label: 'Ссылка', data: { user: 'BAGERcaa', color: '#8fd0e0', text: 'вот тот самый момент https://youtu.be/dQw4w9WgXcQ', badges: { mod: true } } }
 ];
 
 export class BubbleInspector {
@@ -80,7 +78,7 @@ ${SAMPLES.map(s => `<button class="cd-insp-chip ${s.id === 'text' ? 'is-active' 
 <div class="cd-insp-stage" id="cd-insp-stage"></div>
 </div>
 <footer class="cd-insp-foot">
-<span class="cd-insp-note" id="cd-insp-note">Бабл собран боевым рендерером: токены, аватар, смайлы и фото — как в OBS.</span>
+<span class="cd-insp-note" id="cd-insp-note">Бабл собран боевым рендерером: токены, аватар, смайлы, фото и карточки ссылок — как в OBS.</span>
 <button class="cd-insp-replay" type="button" data-cd-insp="replay">${ic('sync')} Проиграть появление</button>
 </footer>`;
 host.appendChild(el);
@@ -173,7 +171,6 @@ this._applyZoom();
 
 _applyZoom() {
 if (!this.stage) return;
-// zoom увеличивает и раскладку: скролл осмотра остаётся честным на любом масштабе.
 this.stage.style.zoom = String(this.zoom);
 const label = document.getElementById('cd-insp-zoom');
 if (label) label.textContent = `×${this.zoom.toFixed(1)}`;
@@ -211,19 +208,18 @@ const flags = chatFlags(cfg);
 const sig = JSON.stringify([this.skinId, this.sample, style, flags]);
 if (!force && sig === this._sig) { this._applyZoom(); return; }
 this._sig = sig;
-
 this._clearBubble();
+
 this.stage.setAttribute('style', style);
 Object.entries(flags).forEach(([k, v]) => this.stage.setAttribute(k, v));
 
 const meta = fromTest(sample.data);
 try {
-const images = detectImages(meta.text, cfg);
-meta.images = images;
-if (images.length) meta.html = stripImageUrls(meta.html, images);
+decorateMessage(meta, cfg);
 } catch (e) {
-console.warn('[ChatDash:inspector] Детект фото упал:', e);
+console.warn('[ChatDash:inspector] Разбор вложений упал:', e);
 meta.images = [];
+meta.links = [];
 }
 
 try {

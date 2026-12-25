@@ -1,18 +1,18 @@
 // ФАЙЛ: widgets/chat/dashboard/template.js
-/* ФАЙЛ: widgets/chat/dashboard/template.js — v7
+/* ФАЙЛ: widgets/chat/dashboard/template.js — v8
 *
-* НОВОЕ В v7: панель «Кастомные баблы» без превью-карточек.
-*   мастер-тумблер → выпадающий список видов + «Посмотреть» → список
-*   назначений с точечным тумблером → строка назначения.
-*   «Посмотреть» открывает увеличенный бабл ПОВЕРХ верхнего стенда
-*   (BubbleInspector), сама панель превью больше не содержит.
+* НОВОЕ В v8: панель «Предпоказ ссылок» — мастер-тумблер, вид карточки,
+* лимит на сообщение и описание. Всё собирается из существующих классов
+* дашборда и стандартных data-cd-key/data-cd-type, поэтому контроллер
+* подхватывает их без новых обработчиков.
 *
-* СОХРАНЕНО: kit-шапка + стенд, оформление (режим ширины, селекты, тумблеры,
-* палитра), поведение/фильтры, лаборатория сообщений.
+* СОХРАНЕНО ИЗ v7: кастомные баблы без превью-карточек, режим ширины,
+* палитра, поведение/фильтры, лаборатория сообщений.
 */
 import {
 normalizeChatConfig, CHAT_LIMITS, CHAT_FONTS, CHAT_ANIMATIONS, CHAT_REPLY_STYLES,
-CHAT_BADGE_STYLES, CHAT_AVATAR_SHAPES, CHAT_ALLOW_MODES, CHAT_DIRECTIONS, CHAT_WIDTH_MODES
+CHAT_BADGE_STYLES, CHAT_AVATAR_SHAPES, CHAT_ALLOW_MODES, CHAT_DIRECTIONS,
+CHAT_WIDTH_MODES, CHAT_LINK_STYLES
 } from '../config.js';
 import { headerHtml, stageHtml } from '../../shared/dashboardKit/index.js';
 import { ic, esc, unitFor, PRESETS, EMOTE_CHIPS, HEADER_CFG, STAGE_CFG } from './constants.js';
@@ -27,6 +27,7 @@ return `
 <span class="cd-slider-val" data-cd-val="${key}">${value}${unitFor(key)}</span>
 </div>`;
 }
+
 function toggle(key, label, on) {
 return `
 <label class="cd-toggle">
@@ -35,12 +36,14 @@ return `
 <div class="cd-track"></div>
 </label>`;
 }
+
 function seg(key, options, current, label) {
 return `
 <div class="cd-seg" role="group" aria-label="${esc(label)}">
 ${options.map(o => `<button class="cd-seg-btn ${o.id === current ? 'is-active' : ''}" type="button" data-cd-set="${key}" data-cd-value="${o.id}" aria-pressed="${o.id === current}">${esc(o.label)}</button>`).join('')}
 </div>`;
 }
+
 function selectRow(key, label, options, current) {
 return `
 <label class="cd-field-inline">
@@ -62,8 +65,10 @@ return `
 ${headerHtml(HEADER_CFG, state)}
 ${stageHtml(STAGE_CFG)}
 </section>
+
 <div class="cd-grid">
 <div class="cd-col">
+
 <section class="cd-panel">
 <div class="cd-panel-head">
 <span class="cd-label">Кастомные баблы</span>
@@ -96,11 +101,28 @@ ${stageHtml(STAGE_CFG)}
 </div>
 <div class="cd-note">Команды модераторов: <code>!chatcustom off</code> — все баблы, <code>!chatcustom ник off</code> — точечно, <code>!chatcustom ник reset</code> — вернуть системный.</div>
 </section>
+
+<section class="cd-panel">
+<div class="cd-panel-head">
+<span class="cd-label">Предпоказ ссылок</span>
+<label class="cd-toggle cd-toggle-inline" title="Мастер-тумблер: выключите — ссылки останутся обычным текстом">
+<span>КАРТОЧКИ ВКЛ.</span>
+<input type="checkbox" data-cd-key="showLinkPreviews" data-cd-type="bool" ${c.showLinkPreviews ? 'checked' : ''}>
+<div class="cd-track"></div>
+</label>
+</div>
+<div class="cd-note">Ссылка из чата превращается в карточку: обложка, заголовок, описание и автор — как в мессенджерах. YouTube отдаёт ещё и длительность ролика. Метаданные собирает сервер лаунчера один раз на все оверлеи.</div>
+${selectRow('linkPreviewStyle', 'Вид превью', CHAT_LINK_STYLES, c.linkPreviewStyle)}
+${slider('linkPreviewMax', 'Карточек в сообщении', c.linkPreviewMax)}
+${toggle('linkPreviewDesc', 'Показывать описание', c.linkPreviewDesc)}
+<div class="cd-note">«Карточка» — обложка и два ряда текста, «Строка» — компактно в одну линию для игровой сцены. Если сайт не отдал метаданные, карточка покажет площадку и адрес: ссылка не потеряется.</div>
+</section>
+
 <section class="cd-panel">
 <div class="cd-block">
 <span class="cd-label">Режим ширины</span>
 ${seg('widthMode', CHAT_WIDTH_MODES, c.widthMode, 'Режим ширины бабла')}
-<div class="cd-note">«По тексту» — короткий бабл для короткого сообщения. «Фиксированная» — все баблы одной ширины. Фото и скин «Минимал» всегда на полную ширину.</div>
+<div class="cd-note">«По тексту» — короткий бабл для короткого сообщения. «Фиксированная» — все баблы одной ширины. Фото, карточки ссылок и скин «Минимал» всегда на полную ширину.</div>
 </div>
 <div class="cd-row2">
 ${selectRow('avatarShape', 'Форма аватара', CHAT_AVATAR_SHAPES, c.avatarShape)}
@@ -131,6 +153,7 @@ ${slider('bgOpacity', 'Плотность фона', c.bgOpacity)}
 </div>
 <div class="cd-note">Мастер-тумблер, сброс и команды чата — в шапке сверху.</div>
 </section>
+
 <section class="cd-panel">
 <div class="cd-panel-head">
 <span class="cd-label">Поведение и фильтры</span>
@@ -163,6 +186,7 @@ ${selectRow('allowMode', 'Кто попадает в чат', CHAT_ALLOW_MODES, 
 <div class="cd-note">Команды модераторов переехали в кнопку «Команды» в шапке — клик по строке копирует.</div>
 </section>
 </div>
+
 <div class="cd-col cd-col-side">
 <section class="cd-panel cd-composer">
 <div class="cd-panel-head">
@@ -177,7 +201,7 @@ ${selectRow('allowMode', 'Кто попадает в чат', CHAT_ALLOW_MODES, 
 <button class="cd-mini-btn" type="button" data-cd-act="randcolor" title="Случайный цвет">${ic('shuffle')}</button>
 </div>
 </div>
-<textarea class="cd-textarea" id="cd-c-text" rows="3" placeholder="Текст сообщения. Смайлы: Kappa, LUL… Фото: ссылка img.hishi.icu / .png / .jpg" aria-label="Текст сообщения">привет, го катку Kappa</textarea>
+<textarea class="cd-textarea" id="cd-c-text" rows="3" placeholder="Текст сообщения. Смайлы: Kappa, LUL… Фото: ссылка img.hishi.icu / .png / .jpg. Карточка: любая ссылка на YouTube или сайт" aria-label="Текст сообщения">привет, го катку Kappa</textarea>
 <div class="cd-emote-chips">${emotes}</div>
 <div class="cd-checks">
 <label class="cd-check"><input type="checkbox" id="cd-c-mod"><span>MOD</span></label>
@@ -199,10 +223,11 @@ ${selectRow('allowMode', 'Кто попадает в чат', CHAT_ALLOW_MODES, 
 <button class="cd-btn cd-btn-ghost" type="button" data-cd-act="pause" id="cd-c-pause">${ic('pause')} Пауза потока</button>
 <button class="cd-btn cd-btn-danger" type="button" data-cd-act="clear">${ic('trash')} Очистить чат</button>
 </div>
-<div class="cd-note">Ctrl + Enter в поле текста — быстрая отправка. Пресеты «Фото» и «Фото+текст» проверяют показ картинок.</div>
+<div class="cd-note">Ctrl + Enter в поле текста — быстрая отправка. Пресеты «Фото» проверяют картинки, «Ссылка YT» / «Ссылка сайт» — карточки предпоказа.</div>
 </section>
 </div>
 </div>
+
 <div class="cd-toasts" id="cd-toasts"></div>
 </div>`;
 }

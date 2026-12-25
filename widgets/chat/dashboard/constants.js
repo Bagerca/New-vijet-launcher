@@ -1,12 +1,12 @@
 // ФАЙЛ: widgets/chat/dashboard/constants.js
-/* ФАЙЛ: widgets/chat/dashboard/constants.js — v10
+/* ФАЙЛ: widgets/chat/dashboard/constants.js — v11
 *
-* НОВОЕ В v10:
-*   COMMANDS пополнились рубильниками кастомных баблов (!chatcustom).
-*   CSS_FILES: добавлен inspector.css (детальный осмотр поверх стенда) и
-*   возвращён bubble.css — осмотр рисует НАСТОЯЩИЙ бабл в документе лаунчера,
-*   поэтому базовые стили бабла снова нужны здесь.
-*   CSS_VERSION поднят до v10.
+* НОВОЕ В v11:
+*   Пресеты лаборатории с ссылками (YouTube, YouTube+текст, обычный сайт) —
+*   карточку можно проверить одним кликом, не набирая адрес руками.
+*   unitFor знает про linkPreviewMax (штуки, не пиксели).
+*   CSS_VERSION поднят: region вложений и стили карточек должны доехать
+*   до уже открытого дашборда, а не остаться в кэше <head>.
 */
 import { icons } from '../../../js/utils/icons.js';
 
@@ -31,7 +31,10 @@ export const PRESETS = [
 { id: 'long', label: 'Лонгрид', data: { user: 'story_teller', color: '#ff6b9d', text: 'я вчера играл до четырёх утра и потом не мог уснуть, прокручивал в голове тот клатч на миде, где ты вытащила один в три. Пересматривал клип раз десять подряд, это было невероятно.' } },
 { id: 'command', label: 'Команда', data: { user: 'music_fan', color: '#c0c0c8', text: '!play https://youtu.be/dQw4w9WgXcQ' } },
 { id: 'photo', label: 'Фото', data: { user: 'BAGERcaa', color: '#ff0050', text: 'https://img.hishi.icu/post/niqPWkJ6QOu2FgNTQmllpQ', badges: { mod: true } } },
-{ id: 'photoText', label: 'Фото+текст', data: { user: 'BAGERcaa', color: '#ff0050', text: 'смотрите что нашёл https://img.hishi.icu/post/niqPWkJ6QOu2FgNTQmllpQ', badges: { mod: true } } }
+{ id: 'photoText', label: 'Фото+текст', data: { user: 'BAGERcaa', color: '#ff0050', text: 'смотрите что нашёл https://img.hishi.icu/post/niqPWkJ6QOu2FgNTQmllpQ', badges: { mod: true } } },
+{ id: 'linkVideo', label: 'Ссылка YT', data: { user: 'clip_hunter', color: '#ff0000', text: 'https://youtu.be/dQw4w9WgXcQ' } },
+{ id: 'linkText', label: 'Ссылка+текст', data: { user: 'clip_hunter', color: '#ff0000', text: 'вот тот самый момент, пересмотри https://youtu.be/dQw4w9WgXcQ Kappa', badges: { mod: true } } },
+{ id: 'linkSite', label: 'Ссылка сайт', data: { user: 'news_bot_fan', color: '#00e5ff', text: 'гляньте статью https://ru.wikipedia.org/wiki/Twitch' } }
 ];
 
 export const STORM = [
@@ -99,7 +102,7 @@ showLabel: 'Показать на экране'
 }
 };
 
-export const CSS_VERSION = 'v10';
+export const CSS_VERSION = 'v11';
 export const CSS_TIMEOUT = 3000;
 export const CSS_FILES = [
 { id: 'cd-css-base', href: `widgets/chat/dashboard/styles/base.css?${CSS_VERSION}` },
@@ -112,13 +115,15 @@ export const CSS_FILES = [
 export function unitFor(k) {
 if (['bgOpacity', 'shadow', 'emoteScale', 'lineHeight', 'avatarScale'].includes(k)) return '%';
 if (k === 'messageLife') return 'с';
-if (k === 'maxMessages') return '';
+if (k === 'maxMessages' || k === 'linkPreviewMax') return '';
 return 'px';
 }
+
 export function setText(id, v) {
 const el = document.getElementById(id);
 const next = String(v);
 if (el && el.textContent !== next) el.textContent = next;
 }
+
 export function val(id, fb = '') { const el = document.getElementById(id); return el ? el.value : fb; }
 export function checked(id) { const el = document.getElementById(id); return Boolean(el && el.checked); }

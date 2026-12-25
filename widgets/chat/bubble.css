@@ -1,14 +1,20 @@
-/* ФАЙЛ: widgets/chat/bubble.css — v6 (потолок высоты фото утроен: 280 → 840)
+/* ФАЙЛ: widgets/chat/bubble.css — v7 (регион вложений: галерея фото + карточки ссылок)
 *
-* ЧТО ИСПРАВЛЕНО ПРОТИВ v5:
-*   Страховочный потолок --chat-img-max поднят с 280px до 840px (в три раза).
-*   Портретный кадр теперь успевает раскрыться на всю свою пропорцию внутри
-*   бабла и не обрезается полосой сверху/снизу; бабл растёт под фотографию.
-*   Кроп по центру (object-fit: cover) остаётся только как аварийный режим
-*   для кадров, которые выше нового потолка.
+* ЧТО ИЗМЕНИЛОСЬ ПРОТИВ v6:
+*   .chat-media стал РЕГИОНОМ ВЛОЖЕНИЙ: внутри .chat-gallery (фото, прежние
+*   правила переехали туда без изменений) и .chat-links (карточки ссылок).
+*   Все скины уже рисуют ${parts.media} — карточки заработали у каждого
+*   без правки его шаблона.
 *
-* СОХРАНЕНО ИЗ v5: кадр занимает всю ширину контента (без боковых полос),
-* высота адаптивна под пропорцию кадра, скелетон загрузки и заглушка ошибки.
+*   Карточка ссылки красится по data-tone бабла (light/dark из реестра скинов):
+*   одно общее правило обслуживает и светлое «Стекло», и тёмный Hallownest,
+*   и любой будущий скин. Акцентная кромка берёт цвет ника (--u).
+*
+*   Три состояния: loading (скелетон), ready (карточка), error (запасной вид
+*   с адресом — ссылка не теряется, даже если превью не собралось).
+*
+* СОХРАНЕНО: потолок фото 840, адаптивная высота кадра, скелетон и заглушка
+*   ошибки, все скины, режимы ширины, ответы, бейджи, анимации.
 */
 .chat-block {
 position: relative;
@@ -89,12 +95,17 @@ display: inline-block; vertical-align: middle;
 height: calc(1.5em * var(--emote-scale, 1));
 margin: -0.15em 0.06em;
 }
-/* ================= ФОТО ИЗ ЧАТА =================
-* Кадр всегда занимает всю ширину контента бабла: серых полос пустоты
-* по бокам нет. Высота растёт за фотографией (aspect-ratio кадра),
-* а --chat-img-max (840px) — страховочный потолок: только кадры выше него
-* кадрируются по центру (object-fit: cover), а не сжимаются с полосами. */
-.chat-media { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+/* ================= РЕГИОН ВЛОЖЕНИЙ =================
+* Одно место под всё, что прикреплено к сообщению: фото и карточки ссылок.
+* Пустые регионы не рендерятся, поэтому лишних зазоров нет. */
+.chat-media { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.chat-gallery { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.chat-links { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+[data-images="off"] .chat-gallery { display: none; }
+[data-links="off"] .chat-links { display: none; }
+
+/* ================= ФОТО ИЗ ЧАТА ================= */
 .chat-img-box {
 position: relative; margin: 0; width: 100%;
 min-height: 72px;
@@ -104,7 +115,6 @@ background: rgba(127, 127, 127, 0.14);
 border: 1px solid rgba(var(--u-rgb), 0.28);
 box-shadow: 0 4px 14px rgba(0, 0, 0, calc(0.12 * var(--chat-shadow, 0.6)));
 }
-/* Загруженное фото само задаёт высоту блока: никаких фиксированных полей. */
 .chat-img-box[data-state="ready"] { min-height: 0; background: transparent; }
 .chat-img {
 display: block; width: 100%; height: auto;
@@ -149,7 +159,161 @@ color: var(--chat-text, #2c2c2e);
 font-family: ui-monospace, 'JetBrains Mono', Consolas, monospace;
 font-size: calc(var(--chat-nick-size, 16px) * 0.6); opacity: 0.6; word-break: break-all;
 }
-[data-images="off"] .chat-media { display: none; }
+
+/* ================= КАРТОЧКА ССЫЛКИ =================
+* Тон берётся из реестра скинов (data-tone), акцент — цвет ника.
+* Так одна пара правил обслуживает светлые и тёмные скины разом. */
+.chat-block[data-tone="light"] {
+--lk-surface: rgba(255, 255, 255, 0.72);
+--lk-ink: #1b1c20;
+--lk-soft: rgba(27, 28, 32, 0.62);
+--lk-line: rgba(20, 22, 30, 0.12);
+--lk-thumb: rgba(20, 22, 30, 0.08);
+}
+.chat-block[data-tone="dark"] {
+--lk-surface: rgba(255, 255, 255, 0.055);
+--lk-ink: #eef1f7;
+--lk-soft: rgba(238, 241, 247, 0.62);
+--lk-line: rgba(255, 255, 255, 0.13);
+--lk-thumb: rgba(255, 255, 255, 0.07);
+}
+.chat-link {
+position: relative;
+display: grid;
+grid-template-columns: auto minmax(0, 1fr);
+align-items: stretch;
+gap: 12px;
+width: 100%;
+min-height: 74px;
+padding: 9px 12px 9px 11px;
+border-radius: calc(var(--chat-radius, 18px) * 0.55);
+background: var(--lk-surface);
+border: 1px solid var(--lk-line);
+border-left: 3px solid var(--u);
+overflow: hidden;
+box-shadow: 0 4px 14px rgba(0, 0, 0, calc(0.10 * var(--chat-shadow, 0.6)));
+}
+.chat-link-skel {
+display: none; position: absolute; inset: 0; z-index: 3;
+background: linear-gradient(100deg, rgba(127,127,127,0.08) 30%, rgba(127,127,127,0.22) 50%, rgba(127,127,127,0.08) 70%);
+background-size: 200% 100%;
+animation: chatImgShimmer 1.3s ease-in-out infinite;
+}
+.chat-link[data-state="loading"] .chat-link-skel { display: block; }
+.chat-link[data-state="loading"] .chat-link-thumb,
+.chat-link[data-state="loading"] .chat-link-main { opacity: 0; }
+
+/* ---- обложка ---- */
+.chat-link-thumb {
+position: relative;
+width: 116px; height: 66px;
+flex-shrink: 0;
+border-radius: calc(var(--chat-radius, 18px) * 0.35);
+overflow: hidden;
+background: var(--lk-thumb);
+box-shadow: inset 0 0 0 1px var(--lk-line);
+transition: opacity 0.3s ease;
+}
+.chat-link-img {
+display: block; width: 100%; height: 100%;
+object-fit: cover; object-position: center;
+opacity: 0; transition: opacity 0.35s ease;
+}
+.chat-link[data-thumb="on"] .chat-link-img { opacity: 1; }
+.chat-link-badge {
+position: absolute; left: 50%; top: 50%;
+transform: translate(-50%, -50%);
+width: 30px; height: 30px;
+display: flex; align-items: center; justify-content: center;
+border-radius: 50%;
+background: rgba(8, 9, 13, 0.58);
+border: 1px solid rgba(255, 255, 255, 0.32);
+color: #ffffff;
+backdrop-filter: blur(4px);
+transition: opacity 0.3s ease;
+}
+.chat-link-badge svg { width: 14px; height: 14px; }
+.chat-link[data-kind="page"] .chat-link-badge { width: 24px; height: 24px; opacity: 0.85; }
+.chat-link[data-kind="page"] .chat-link-badge svg { width: 12px; height: 12px; }
+.chat-link-dur {
+position: absolute; right: 4px; bottom: 4px;
+padding: 1px 6px; border-radius: 5px;
+background: rgba(8, 9, 13, 0.78); color: #ffffff;
+font-family: ui-monospace, 'JetBrains Mono', Consolas, monospace;
+font-size: calc(var(--chat-nick-size, 16px) * 0.52); font-weight: 700;
+font-variant-numeric: tabular-nums; letter-spacing: 0.3px;
+}
+.chat-link-dur:empty { display: none; }
+
+/* ---- текст карточки ---- */
+.chat-link-main {
+display: flex; flex-direction: column; justify-content: center;
+gap: 3px; min-width: 0;
+transition: opacity 0.3s ease;
+}
+.chat-link-site {
+display: flex; align-items: center; gap: 6px; min-width: 0;
+font-family: ui-monospace, 'JetBrains Mono', Consolas, monospace;
+font-size: calc(var(--chat-nick-size, 16px) * 0.54);
+font-weight: 700; letter-spacing: 0.9px; text-transform: uppercase;
+color: var(--u);
+}
+.chat-link-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.chat-link-host { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-link-title {
+font-size: calc(var(--chat-font-size, 20px) * 0.74);
+font-weight: 800; line-height: 1.25; color: var(--lk-ink);
+display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+overflow: hidden; word-break: break-word;
+}
+.chat-link-desc {
+font-size: calc(var(--chat-font-size, 20px) * 0.6);
+font-weight: 600; line-height: 1.35; color: var(--lk-soft);
+display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+overflow: hidden; word-break: break-word;
+}
+.chat-link-desc:empty { display: none; }
+.chat-link-by {
+font-size: calc(var(--chat-font-size, 20px) * 0.58);
+font-weight: 700; color: var(--lk-soft);
+white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.chat-link-by:empty { display: none; }
+[data-link-desc="off"] .chat-link-desc { display: none; }
+
+/* ---- запасной вид: превью не собралось, но ссылка не потеряна ---- */
+.chat-link[data-state="error"] { grid-template-columns: minmax(0, 1fr); }
+.chat-link[data-state="error"] .chat-link-thumb { display: none; }
+.chat-link[data-state="error"] .chat-link-desc {
+font-family: ui-monospace, 'JetBrains Mono', Consolas, monospace;
+-webkit-line-clamp: 1; word-break: break-all;
+}
+
+/* ---- компактный вид «Строка» ---- */
+[data-link-style="inline"] .chat-link {
+grid-template-columns: auto minmax(0, 1fr);
+align-items: center;
+gap: 9px;
+min-height: 0;
+padding: 7px 11px;
+}
+[data-link-style="inline"] .chat-link-thumb {
+width: 42px; height: 26px;
+border-radius: 6px;
+}
+[data-link-style="inline"] .chat-link-badge { width: 18px; height: 18px; }
+[data-link-style="inline"] .chat-link-badge svg { width: 9px; height: 9px; }
+[data-link-style="inline"] .chat-link-dur { display: none; }
+[data-link-style="inline"] .chat-link-main { gap: 1px; }
+[data-link-style="inline"] .chat-link-site { font-size: calc(var(--chat-nick-size, 16px) * 0.48); }
+[data-link-style="inline"] .chat-link-title {
+font-size: calc(var(--chat-font-size, 20px) * 0.64);
+-webkit-line-clamp: 1;
+}
+[data-link-style="inline"] .chat-link-desc,
+[data-link-style="inline"] .chat-link-by { display: none; }
+[data-link-style="inline"] .chat-link[data-state="error"] { grid-template-columns: minmax(0, 1fr); }
+
 .chat-reply {
 display: flex; align-items: center; gap: 8px; min-width: 0;
 font-size: calc(var(--chat-font-size, 20px) * 0.7);
@@ -187,6 +351,7 @@ letter-spacing: 1.4px; text-transform: uppercase; color: var(--u);
 [data-time="off"] .chat-time { display: none; }
 [data-replies="off"] .chat-reply { display: none; }
 [data-upper="on"] .chat-user { text-transform: uppercase; letter-spacing: 0.7px; }
+
 /* ================= РЕЖИМ ШИРИНЫ: БАБЛ ОБНИМАЕТ ТЕКСТ ================= */
 [data-width="fit"] .chat-block {
 width: -webkit-fit-content;
@@ -194,13 +359,13 @@ width: fit-content;
 min-width: 220px;
 max-width: var(--chat-width, 500px);
 }
-/* Фото и лента «Минимал» всегда на полную ширину: картинке нужен холст, логу — ровный разделитель */
+/* Вложениям нужен холст: фото, карточки ссылок и лента «Минимал» на всю ширину */
 [data-width="fit"] .chat-block[data-media="on"],
 [data-width="fit"] .chat-block[data-skin="minimal"] {
 width: var(--chat-width, 500px);
 }
-/* Длинный ответ не должен растягивать короткий бабл — превью ответа режется по 34 символа */
 [data-width="fit"] .chat-reply-text { max-width: 34ch; }
+
 /* ================= СКИНЫ ================= */
 .chat-block[data-skin="glass"] {
 border-radius: var(--chat-radius, 18px);
@@ -287,6 +452,7 @@ box-shadow: 2px 2px 0 #14151a;
 .chat-block[data-skin="sticker"] .chat-avatar-ring { display: none; }
 .chat-block[data-skin="sticker"] .chat-reply-bar { width: 4px; border-radius: 0; }
 .chat-block[data-skin="sticker"] .chat-img-box { border: 2px solid #14151a; border-radius: 6px; }
+.chat-block[data-skin="sticker"] .chat-link { border: 2px solid #14151a; border-left-width: 4px; border-radius: 6px; box-shadow: 3px 3px 0 rgba(20,21,26,0.55); }
 .chat-block[data-skin="terminal"] {
 border-radius: calc(var(--chat-radius, 18px) * 0.35);
 background: rgba(4, 6, 9, 0.93);
@@ -308,6 +474,8 @@ background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0 1px, 
 .chat-block[data-skin="terminal"] .chat-avatar-ring { border-radius: 4px; }
 .chat-block[data-skin="terminal"] .chat-img-box { border-radius: 4px; }
 .chat-block[data-skin="terminal"] .chat-img-fallback { color: #d6ffe8; }
+.chat-block[data-skin="terminal"] .chat-link,
+.chat-block[data-skin="terminal"] .chat-link-thumb { border-radius: 3px; }
 .chat-block[data-skin="minimal"] {
 background: transparent; border: none; box-shadow: none; border-radius: 0;
 border-bottom: 1px solid rgba(255, 255, 255, 0.1);
@@ -319,6 +487,7 @@ border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 .chat-block[data-skin="minimal"] .chat-avatar-slot { width: calc(var(--chat-avatar, 21px) * 0.82); height: calc(var(--chat-avatar, 21px) * 0.82); }
 .chat-block[data-skin="minimal"] .chat-avatar-ring { display: none; }
 .chat-block[data-skin="minimal"] .chat-img-fallback { color: #ffffff; }
+.chat-block[data-skin="minimal"] .chat-link { background: rgba(6, 8, 12, 0.62); backdrop-filter: blur(8px); }
 .chat-block[data-kind="highlight"] { box-shadow: 0 0 0 2px rgba(var(--u-rgb), 0.5), 0 12px 30px rgba(0, 0, 0, calc(0.4 * var(--chat-shadow, 0.6))); }
 .chat-block[data-kind="system"] {
 background: rgba(16, 20, 28, 0.94) !important;
@@ -341,8 +510,8 @@ backdrop-filter: blur(10px);
 @keyframes chatPop { 0% { opacity: 0; transform: scale(0.86); } 60% { opacity: 1; transform: scale(1.02); } 100% { opacity: 1; transform: scale(1); } }
 @keyframes chatOut { from { opacity: 1; transform: translateX(0) scale(1); } to { opacity: 0; transform: translateX(-16px) scale(0.94); filter: blur(4px); } }
 @media (prefers-reduced-motion: reduce) {
-.chat-img, .chat-img-host { transition: none !important; }
-.chat-img-skeleton { animation: none !important; }
+.chat-img, .chat-img-host, .chat-link-img, .chat-link-thumb, .chat-link-main { transition: none !important; }
+.chat-img-skeleton, .chat-link-skel { animation: none !important; }
 .chat-block.is-in, .chat-block.is-out { animation: none !important; }
 .chat-block.is-out { opacity: 0; }
 }
