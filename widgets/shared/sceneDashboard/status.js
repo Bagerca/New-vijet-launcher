@@ -1,15 +1,15 @@
 // ФАЙЛ: widgets/shared/sceneDashboard/status.js
-/* ФАЙЛ: widgets/shared/sceneDashboard/status.js — v1
+/* ФАЙЛ: widgets/shared/sceneDashboard/status.js — v2
 * ДИАГНОСТИКА, РЕЕСТР OBS, БАДЖИ И ПОЛОСА «СЕЙЧАС».
-* Вынесено из sceneDashboard.js v2 без изменений логики и текстов.
 *
-* ЕДИНСТВЕННОЕ ОТЛИЧИЕ ОТ МОНОЛИТА — способ доступа к состоянию:
-* функции принимают ctx ПЕРВЫМ аргументом вместо чтения модульного
-* синглтона. kind передаётся явно (в монолите он был замыканием фабрики).
-* Побочный эффект: «Начало» и «Конец» больше не делят один ctx.
+* ЧТО ИЗМЕНИЛОСЬ ПРОТИВ v1:
+*   Обратный отсчёт удалён: убраны liveRemaining() и вся ветка часов
+*   (badge «ДО СТАРТА», hud-время, строка телеметрии «Осталось»).
+*   Экран начала теперь показывает свой бейдж статуса и подпись —
+*   то, что реально нарисовано на карточке.
 */
 import { KINDS } from './constants.js';
-import { LIVE_TTL, esc, setText, fmtClock } from '../sceneScreens.js';
+import { LIVE_TTL, esc, setText } from '../sceneScreens.js';
 
 /** Живой сигнал: OBS важнее превью. */
 export function pickLive(ctx) {
@@ -22,11 +22,8 @@ return null;
 }
 
 export function obsFresh(ctx) { return Boolean(ctx && ctx.live.obs && Date.now() - ctx.live.obs.ts < LIVE_TTL); }
-
 export function obsWidgets(ctx) { return ctx ? ctx.roster.filter(w => w.source === 'obs') : []; }
-
 export function hasObs(ctx, K) { return obsWidgets(ctx).some(w => w.widget === K.id); }
-
 export function inGrace(ctx) { return Boolean(ctx && Date.now() < ctx.busyUntil); }
 
 export function setBadge(id, cls, text) {
@@ -61,7 +58,7 @@ const listed = hasObs(ctx, K);
 const total = obsWidgets(ctx).length;
 let text, level = 'ok';
 if (!online) { text = 'Сервер лаунчера недоступен. Запустите лаунчер через npm start.'; level = 'error'; }
-else if (fresh) { text = `OBS-экран на связи. Это фон сцены: чат, плеер и алерты лежат поверх. Направляющие показывают границы слоёв.`; }
+else if (fresh) { text = 'OBS-экран на связи. Это фон сцены: чат, плеер и алерты лежат поверх. Направляющие показывают границы слоёв.'; }
 else if (inGrace(ctx)) { text = 'Перезапускаю источник в OBS. Первый пакет состояния придёт в течение 5 секунд.'; }
 else if (listed) { text = `Источник ${K.id} в OBS подключён, ждём первый пакет состояния. Если статус не меняется — «Перезагрузить».`; level = 'warn'; }
 else if (total === 0) { text = 'Реестр виджетов ещё не получен. Откройте OBS со сценами пака или «Авто-настройка OBS» на Дашборде.'; level = 'warn'; }
@@ -71,52 +68,44 @@ el.classList.toggle('is-error', level === 'error');
 el.classList.toggle('is-warn', level === 'warn');
 }
 
-/** Экстраполяция отсчёта между heartbeat'ами виджета. */
-export function liveRemaining(live) {
-if (!live) return 0;
-if (!live.running || live.paused || live.done) return Math.max(0, live.remaining);
-return Math.max(0, live.remaining - Math.floor((Date.now() - live.ts) / 1000));
-}
-
 export function renderStatus(ctx, state, live, kind) {
 const K = KINDS[kind] || KINDS.start;
 const c = K.normalize(K.confOf(state));
 const online = Boolean(state.serverOnline);
+
 setBadge('sc-badge-server', online ? 'sc-badge-live' : 'sc-badge-off', online ? 'СЕРВЕР ONLINE' : 'СЕРВЕР OFFLINE');
 setBadge('sc-badge-state', 'sc-badge-live', 'НА ЭКРАНЕ');
 setBadge('sc-badge-source',
 live ? (live.source === 'obs' ? 'sc-badge-live' : 'sc-badge-info') : 'sc-badge-off',
 live ? (live.source === 'obs' ? 'СИГНАЛ ИЗ OBS' : 'СИГНАЛ ИЗ ПРЕВЬЮ') : 'НЕТ СИГНАЛА');
-let extraBadge = '—';
+
 let nowTitle = 'Ожидание виджета';
 let nowMeta = 'Откройте OBS или дождитесь сигнала превью';
 let nowExtra = '—';
 let hudExtra = '—';
 let telStatus = 'нет сигнала';
 let telExtra = '—';
+
 if (kind === 'start') {
-const rem = live ? liveRemaining(live) : c.timerMinutes * 60;
-const done = live ? live.done : rem <= 0;
-const paused = Boolean(live && live.paused);
-const clock = done ? (c.doneText || 'ПОГНАЛИ!') : fmtClock(rem);
-extraBadge = done ? 'ОТСЧЁТ ЗАВЕРШЁН' : (paused ? `ПАУЗА ${clock}` : `ДО СТАРТА ${clock}`);
-hudExtra = clock;
+const status = (live && live.statusText) || c.statusText;
+const footer = (live && live.footerText) || c.footerText;
 nowTitle = `${c.text1} ${c.text2} ${c.text3}`.trim();
-nowMeta = done ? 'Отсчёт завершён — можно переключать сцену' : `${c.footerText} · осталось ${clock}`;
-nowExtra = clock;
-telStatus = done ? 'завершён' : (paused ? 'пауза' : (live && live.running ? 'идёт' : 'ожидание'));
-telExtra = clock;
-setBadge('sc-badge-extra', done ? 'sc-badge-live' : (paused ? 'sc-badge-warn' : 'sc-badge-info'), extraBadge);
+nowMeta = footer || 'Подпись не задана';
+nowExtra = 'СТАРТ';
+hudExtra = 'ПРИВЕТСТВИЕ';
+telStatus = 'экран ожидания';
+telExtra = status || '—';
+setBadge('sc-badge-extra', 'sc-badge-info', status || 'ОЖИДАНИЕ');
 } else {
-extraBadge = `ЗАГОЛОВОК ${c.titleSize}px`;
 hudExtra = `${c.titleSize}px`;
 nowTitle = c.title.replace(/\n/g, ' ');
 nowMeta = c.subtitle.replace(/\n/g, ' ');
 nowExtra = 'ФИНАЛ';
 telStatus = 'финальный экран';
 telExtra = `${c.titleSize}px`;
-setBadge('sc-badge-extra', 'sc-badge-info', extraBadge);
+setBadge('sc-badge-extra', 'sc-badge-info', `ЗАГОЛОВОК ${c.titleSize}px`);
 }
+
 setText('sc-now-title', nowTitle || '—');
 setText('sc-now-meta', nowMeta || '—');
 setText('sc-now-extra', nowExtra);
@@ -127,8 +116,10 @@ setText('sc-tel-extra', telExtra);
 setText('sc-tel-chat', (live ? live.showChatPanel : c.showChatPanel) ? 'показан' : 'скрыт');
 setText('sc-tel-source', live ? (live.source === 'obs' ? 'OBS Studio' : 'Превью лаунчера') : '—');
 setText('sc-tel-updated', live ? `${Math.max(0, Math.round((Date.now() - live.ts) / 1000))} с назад` : '—');
+
 const now = document.getElementById('sc-now');
 if (now) now.style.setProperty('--now-accent', c.accentPink);
+
 ['sc-obs-refresh', 'sc-obs-fix'].forEach(id => {
 const b = document.getElementById(id);
 if (b && !b.classList.contains('is-spin')) b.disabled = !online;

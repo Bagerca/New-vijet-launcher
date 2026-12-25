@@ -1,20 +1,21 @@
 // ФАЙЛ: data/widgetsManifest.js
-/* ФАЙЛ: data/widgetsManifest.js — v9 (выведены alerts / shoutout / tts / particles)
+/* ФАЙЛ: data/widgetsManifest.js — v11 (ticker: дефолтная лента — все новости пака)
 *
-* ГРАНИЦЫ ЧИСЕЛ. Раньше min/max жили в ~18 виджетах и ещё в ~18 дашбордах,
-* а сервер не клампил вообще: volume: 9999 сохранялся в конфиг как есть.
-* Теперь предел объявлен здесь, backend/config/schema.js применяет его в
-* normalize(), а виджеты и дашборды могут читать те же значения.
+* ГРАНИЦЫ ЧИСЕЛ. Предел объявлен здесь, backend/config/schema.js применяет
+* его в normalize(), виджеты и дашборды читают те же значения.
 *
-* НОВОЕ В v9:
-*  • Виджеты alerts, shoutout, tts, particles выведены из пака целиком:
-*    записи удалены вместе с осиротевшими константами опций
-*    (alertPositionOptions, ttsEngineOptions, ttsVoiceOptions).
-*  • Описание лисы больше не упоминает TTS — реакций от озвучки больше нет.
-*  • Ключи удалённых виджетов в config.json остаются инертными сиротами:
-*    schema.normalize() сохраняет неизвестные ключи (обратная совместимость).
+* НОВОЕ В v11:
+*  • ticker.messages по умолчанию содержит ВСЮ стандартную ленту пака
+*    (STANDARD_FEED из дашборда строки) — семь новостей вместо одной.
+*    Сброс виджета и первый запуск дают полную ротацию.
+*  • Контролы speed/interval остаются в манифесте ради нормализации и
+*    чат-команд, но интерфейсы их скрывают (DEPRECATED_FIELDS.ticker).
+*
+* СОХРАНЕНО ИЗ v10: emotes.mode — vortex, snake, blackhole, auto.
+* СОХРАНЕНО ИЗ v9: alerts / shoutout / tts / particles выведены из пака.
 */
 import { MediaLibrary } from '../widgets/media/media-db.js';
+import { STANDARD_FEED } from '../widgets/ticker/dashboard/constants.js';
 
 const libraryOptions = Object.keys(MediaLibrary).map(key => ({
   label: `[ID: ${key}] ${MediaLibrary[key].title}`,
@@ -93,7 +94,7 @@ export const widgetsManifest = [
     id: "blur",
     category: "overlay",
     title: "🔒 Приватный режим (Заглушка)",
-    description: "Перекрывает экран на 100% непрозрачной неоновой сеткой.",
+    description: "Перекрывает экран на 100% непрозрачной неоновой сеткой. Лежит выше всех виджетов пака.",
     controls: [
       { key: "enabled", label: "Включить приватный режим", type: "checkbox", default: false, cmd: "!blur" },
       { key: "title", label: "Заголовок", type: "text", default: "ПРИВАТНЫЙ РЕЖИМ", cmd: "!blurtitle" },
@@ -124,12 +125,16 @@ export const widgetsManifest = [
     id: "emotes",
     category: "overlay",
     title: "🚀 Летящие смайлы (Emotes)",
-    description: "Смайлы из чата летят по экрану. Режим, лимит, размер, скорость, свечение и качка. Полная настройка — в «Оверлеи 2.0».",
+    description: "Смайлы из чата летят по экрану. Режимы: пузыри, фонтан, вихрь, змейка, чёрная дыра и авто-микс. Лимит и оформление — в «Оверлеи 2.0».",
     controls: [
       { key: "enabled", label: "Включить спавн смайлов", type: "checkbox", default: true, cmd: "!emoteson" },
       { key: "mode", label: "Режим анимации", type: "select", default: "bubble", cmd: "!emotesmode", options: [
-        { label: "Пузыри (Плавное всплытие)", value: "bubble" },
-        { label: "Фонтан (Резкий взрыв)", value: "fountain" }
+        { label: "Пузыри (всплытие + хлопки)", value: "bubble" },
+        { label: "Фонтан (взрыв + приземление)", value: "fountain" },
+        { label: "Вихрь (торнадо)", value: "vortex" },
+        { label: "Змейка (паровозик по волне)", value: "snake" },
+        { label: "Чёрная дыра (стягивание)", value: "blackhole" },
+        { label: "Авто-микс (случайный режим)", value: "auto" }
       ] },
       { key: "maxEmotes", label: "Макс. смайлов за раз", type: "number", default: 20, min: 1, max: 40, cmd: "!emotesmax" },
       { key: "size", label: "Размер смайлов (%)", type: "number", default: 100, min: 60, max: 200 },
@@ -190,12 +195,12 @@ export const widgetsManifest = [
     id: "ticker",
     category: "overlay",
     title: "📰 Бегущая строка (Ticker)",
-    description: "Настройка новостной ленты внизу экрана.",
+    description: "Новостная лента внизу экрана. Темп задаётся паком, лента редактируется в «Оверлеи 2.0».",
     controls: [
       { key: "isActive", label: "Включить строку", type: "checkbox", default: true, cmd: "!ticker" },
       { key: "speed", label: "Скорость (пиксели/сек)", type: "number", default: 120, min: 20, max: 600, cmd: "!tickerspd" },
       { key: "interval", label: "Интервал (сек)", type: "number", default: 60, min: 5, max: 600, cmd: "!tickerint" },
-      { key: "messages", label: "Сообщения (каждое с новой строки)", type: "textarea", default: "<span class='t-highlight'>МУЗЫКА</span> Заказывайте треки!", cmd: "!tickermsg" },
+      { key: "messages", label: "Сообщения (каждое с новой строки)", type: "textarea", default: STANDARD_FEED.join('\n'), cmd: "!tickermsg" },
       { type: "button", label: "Тест: Срочная новость", action: "TICKER_CUSTOM", payload: { msg: "ВНИМАНИЕ! Вы пробили цель по лайкам!", badge: "АЛЕРТ", color: "#00ff66" } }
     ]
   },
@@ -241,7 +246,7 @@ export const widgetsManifest = [
     id: "startscreen",
     category: "scene",
     title: "☀️ Экран начала",
-    description: "Оболочка сцены «Начало»: приветствие, обратный отсчёт и колодец чата. Направляющие слоёв и лаборатория таймера — в «Оверлеи 2.0».",
+    description: "Оболочка сцены «Начало»: приветствие и колодец чата. Направляющие слоёв — в «Оверлеи 2.0».",
     controls: [
       { key: "text1", label: "Строка 1", type: "text", default: "Ало,", cmd: "!st1" },
       { key: "text2", label: "Строка 2", type: "text", default: "Здравствуйте,", cmd: "!st2" },

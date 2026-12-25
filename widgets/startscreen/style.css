@@ -1,19 +1,19 @@
-/* ФАЙЛ: widgets/startscreen/style.css — v5
-* Фон сцены «Начало»: розово-зелёная аврора, карточка приветствия, таймер.
+/* ФАЙЛ: widgets/startscreen/style.css — v6
+* Фон сцены «Начало»: розово-зелёная аврора, карточка приветствия, подпись.
 *
-* ЧТО ИЗМЕНИЛОСЬ ПРОТИВ v4:
-*   Колодец чата переехал в widgets/shared/sceneChatWell.css — общий для
-*   «Начала», «Конца» и «Общения». Отсюда удалены .chat-panel, .chat-title,
-*   .chat-placeholder и зелёный вариант пульс-точки: они дублировали код
-*   других сцен и разъезжались по виду. Заглушка «Здесь появится чат
-*   трансляции» убрана вместе с разметкой — тело колодца пустое.
+* ЧТО ИЗМЕНИЛОСЬ ПРОТИВ v5:
+*   Обратный отсчёт удалён вместе с разметкой — отсюда убраны .accent-timer
+*   (и его состояния timer-done / timer-paused) и разделитель .dot-spacer.
+*   Под приветствием осталась одна подпись, поэтому она чуть крупнее:
+*   раньше её уравновешивал 22-пиксельный акцентный таймер справа.
 *
-*   От сцены осталась только ГЕОМЕТРИЯ колодца: четыре переменные на
-*   #chat-well. Это футпринт источника чата на «Начале» — 500×980 @(1390,70),
-*   отступ 30px от карточки (её правый край = 1360).
+* КОЛОДЕЦ ЧАТА живёт в widgets/shared/sceneChatWell.css — общий для
+* «Начала», «Конца» и «Общения». Отсюда только его ГЕОМЕТРИЯ:
+* футпринт источника чата — 500×980 @(1390,70), отступ 30px от карточки
+* (её правый край = 1360).
 *
 * Акценты (--accent-pink / --accent-green) ставит script.js из конфига;
-* общий колодец наследует их сам, отдельных настроек ему не нужно.
+* общий колодец наследует их сам.
 */
 @import url('../shared/fonts.css');
 
@@ -132,20 +132,13 @@ line-height: 1.1; margin: 0; text-align: center; text-transform: uppercase;
 }
 .greeting-text span { display: block; }
 .neon-text-pink { color: var(--accent-pink); text-shadow: 0 4px 30px rgba(255, 0, 127, 0.28); }
-.footer-text { margin-top: 50px; font-size: 18px; font-weight: 500; color: var(--text-muted); }
-.dot-spacer { margin: 0 10px; color: #d1d1d1; }
-.accent-timer {
-font-family: var(--font-display, monospace);
-font-size: 22px; font-weight: 800; color: var(--accent-pink);
-letter-spacing: 2px; transition: all 0.4s ease;
+/* Единственная строка под приветствием: отсчёта и разделителя больше нет. */
+.footer-text {
+margin-top: 50px; font-size: 20px; font-weight: 600;
+color: var(--text-muted); text-align: center; letter-spacing: 0.3px;
 }
-.accent-timer.timer-done {
-color: #00c853; text-shadow: 0 0 20px rgba(0, 200, 83, 0.45);
-font-size: 24px; text-transform: uppercase;
-}
-.accent-timer.timer-paused { opacity: 0.55; }
 
-/* Пульс бейджа статуса. Зелёный вариант жил в колодце и уехал в общий файл. */
+/* Пульс бейджа статуса. */
 .pulse-dot {
 display: block; width: 10px; height: 10px; background-color: var(--accent-pink); border-radius: 50%;
 box-shadow: 0 0 0 0 rgba(255, 0, 127, 0.7); animation: pulseAnim 2s infinite;
@@ -157,8 +150,7 @@ box-shadow: 0 0 0 0 rgba(255, 0, 127, 0.7); animation: pulseAnim 2s infinite;
 }
 
 /* ================= ГЕОМЕТРИЯ КОЛОДЦА ЧАТА =================
-* Материал, заголовок и состояние — в widgets/shared/sceneChatWell.css.
-* Здесь только место на холсте: футпринт источника чата на «Начале». */
+* Материал, заголовок и состояние — в widgets/shared/sceneChatWell.css. */
 #chat-well {
 --well-x: 1390px;
 --well-y: 70px;

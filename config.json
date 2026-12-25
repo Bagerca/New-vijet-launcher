@@ -58,8 +58,8 @@
     },
     "emotes": {
       "enabled": true,
-      "mode": "bubble",
-      "maxEmotes": 20,
+      "mode": "auto",
+      "maxEmotes": 30,
       "size": 100,
       "speed": 100,
       "glow": 60,
@@ -91,7 +91,7 @@
       "accentMode": "user",
       "accentColor": "#e0243c",
       "font": "display",
-      "avatarShape": "circle",
+      "avatarShape": "squircle",
       "uppercaseNick": false,
       "radius": 20,
       "padding": 16,
@@ -108,8 +108,8 @@
       "badgeStyle": "pill",
       "showTimestamps": true,
       "showReplies": true,
-      "replyStyle": "bar",
-      "animation": "rise",
+      "replyStyle": "card",
+      "animation": "fade",
       "direction": "bottom",
       "fadeMask": true,
       "hideCommands": true,
@@ -119,10 +119,12 @@
       "paused": false,
       "userSkins": {},
       "showImages": true,
-      "imageMaxHeight": 280,
-      "imageFit": "contain",
+      "imageMaxHeight": 840,
+      "imageFit": "cover",
       "imageAllHosts": true,
-      "imageHosts": "img.hishi.icu, i.imgur.com, imgur.com, cdn.discordapp.com, media.discordapp.net, pbs.twimg.com, i.ibb.co, postimg.cc, tenor.com, media.tenor.com, giphy.com, media.giphy.com, i.redd.it, cdn.7tv.app"
+      "imageHosts": "img.hishi.icu, i.imgur.com, imgur.com, cdn.discordapp.com, media.discordapp.net, pbs.twimg.com, i.ibb.co, postimg.cc, tenor.com, media.tenor.com, giphy.com, media.giphy.com, i.redd.it, cdn.7tv.app",
+      "customSkin": "rose",
+      "customBubbles": true
     },
     "player": {
       "accentColor": "#e0243c",
@@ -138,7 +140,7 @@
       "isActive": true,
       "speed": 120,
       "interval": 60,
-      "messages": "<span class='t-highlight'>МУЗЫКА</span> Заказывайте треки!",
+      "messages": "<span class='t-highlight'>МУЗЫКА</span> Заказывайте треки!\n<span class='t-highlight'>МУЗЫКА</span> Заказывайте треки: !play ссылка\n<span class='t-highlight'>ЦЕЛЬ</span> До 200 фолловеров осталось совсем чуть-чуть!\n<span class='t-highlight'>СОЦСЕТИ</span> Telegram и TikTok — ссылки под стримом\n<span class='t-highlight'>РЕЙД</span> Спасибо за рейд! Обнимаем каждого\n<span class='t-highlight'>ПРАВИЛА</span> Без спама и оскорблений — за нарушения таймаут\n<span class='t-highlight'>ЧАТ</span> Пишите в чат — отвечаю между катками\n<span class='t-highlight'>КЛИПЫ</span> Удачный момент? Жмите «Клип» — соберём нарезку",
       "accentColor": "#159a4e"
     },
     "socials": {
@@ -184,7 +186,7 @@
     "uptime": {
       "isActive": true,
       "testMode": false,
-      "accentColor": "#ff0050"
+      "accentColor": "#e0243c"
     },
     "tts": {
       "enabled": true,
@@ -230,11 +232,11 @@
     }
   },
   "version": 2,
-  "rev": 114,
+  "rev": 177,
   "scenePackRepo": "",
   "theme": {
     "id": "newyear",
-    "appliedAt": 1798221044888,
+    "appliedAt": 1798234941564,
     "backup": {
       "widgets": {
         "frame": {
@@ -268,6 +270,7 @@
           "accentColor": "#ff4477"
         }
       }
-    }
+    },
+    "paletteVersion": 2
   }
 }

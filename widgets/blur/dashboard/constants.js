@@ -1,4 +1,15 @@
-/* ФАЙЛ: widgets/blur/dashboard/constants.js — v2 (COVERAGE: на «Игре» заглушка теперь накрывает и камеру — вебка i3 ниже blur i4) */
+// ФАЙЛ: widgets/blur/dashboard/constants.js
+/* ФАЙЛ: widgets/blur/dashboard/constants.js — v3 (пресеты цвета удалены)
+*
+* Общие данные дашборда приватного режима.
+* Шапка — набор «Карточки активности»: Команды, Обновить, Сброс, тумблер.
+* Стенд — scene-режим кита: мок сцены (CAM / захват / бар) под настоящим виджетом.
+* Инвертированная семантика: enabled=true → экран СКРЫТ, off-оверлей «Эфир открыт».
+*
+* НОВОЕ В v3: PRESETS удалён — цвет задаётся только пикером и кнопкой
+* возврата к фирменному. Заглушка поднята выше всех виджетов пака
+* (data/pack-manifest.json v4), поэтому накрывает и летящие смайлы.
+*/
 import { icons } from '../../../js/utils/icons.js';
 
 export const ic = (n) => (typeof icons[n] === 'function' ? icons[n]() : '');
@@ -8,25 +19,15 @@ export const BRAND_ACCENT = '#ff007f';
 export const BLUR_DEFAULTS = { enabled: false, title: 'ПРИВАТНЫЙ РЕЖИМ', subtitle: 'Экран временно скрыт', accentColor: BRAND_ACCENT };
 export const TITLE_MAX = 48;
 export const SUB_MAX = 80;
-export const LIVE_TTL = 14000;
 export const WIDGET_W = 1920;
 export const WIDGET_H = 1080;
 
-export const CSS_VERSION = 'v1';
+export const CSS_VERSION = 'v3';
 export const CSS_TIMEOUT = 3000;
 export const CSS_FILES = [
   { id: 'bl-css-base', href: `widgets/blur/dashboard/styles/base.css?${CSS_VERSION}` },
   { id: 'bl-css-stage', href: `widgets/blur/dashboard/styles/stage.css?${CSS_VERSION}` },
   { id: 'bl-css-panels', href: `widgets/blur/dashboard/styles/panels.css?${CSS_VERSION}` }
-];
-
-export const PRESETS = [
-  { id: 'pink', label: 'Розовый', color: '#ff007f' },
-  { id: 'red', label: 'Красный', color: '#ff0050' },
-  { id: 'cyan', label: 'Циан', color: '#00e5ff' },
-  { id: 'green', label: 'Зелёный', color: '#00ff66' },
-  { id: 'purple', label: 'Фиолетовый', color: '#9146ff' },
-  { id: 'orange', label: 'Оранжевый', color: '#ff8c00' }
 ];
 
 export const COMMANDS = [
@@ -36,29 +37,52 @@ export const COMMANDS = [
   { cmd: '!blurc', copy: '!blurc #ff007f', title: 'Неоновый цвет: hex' }
 ];
 
-/* Честное покрытие сцен по data/pack-manifest.json — дашборд лейаут не меняет.
-   v2: на «Игре» вебка перенесена НИЖЕ заглушки (i3 против i4) — приватный режим
-   скрывает камеру на обеих рабочих сценах, поведение согласовано. */
-export const COVERAGE = [
-  {
-    scene: 'Начало / Конец',
-    hides: 'экран ожидания, чат, плеер, шкалу цели, соцсети и таймер',
-    stays: 'алерты, shoutout, летящие смайлы и TTS остаются поверх'
-  },
-  {
-    scene: 'Игра',
-    hides: 'игровой захват, чат и камеру',
-    stays: 'рамка, счётчик смертей и инфопанели остаются поверх'
-  },
-  {
-    scene: 'Общение',
-    hides: 'камеру и фон',
-    stays: 'чат, плеер, рамка и инфопанели остаются поверх'
+export const HEADER_CFG = {
+  id: 'blur',
+  title: 'Приватный режим',
+  icon: 'lock',
+  commands: COMMANDS,
+  reset: true,
+  resetTitle: 'Сбросить заглушку к настройкам по умолчанию',
+  resetToast: 'Сброс заглушки — подтвердите повторным нажатием. Вернутся фирменные тексты и розовый цвет.',
+  master: {
+    key: 'enabled',
+    label: 'ПРИВАТ ВКЛ.',
+    default: false,
+    title: 'Мастер-выключатель: включён — экран скрыт заглушкой, выключен — эфир открыт',
+    toastOn: 'Приватный режим включён — экран скрыт.',
+    toastOff: 'Эфир открыт — заглушка убрана.'
   }
-];
+};
+
+/* Мок сцены под заглушкой: показывает, что именно накрывает приватный режим. */
+const MOCK_HTML = `
+<span class="bl-mock-grid"></span>
+<span class="bl-mock-cam"><em>CAM</em></span>
+<span class="bl-mock-game"><em>ИГРОВОЙ ЗАХВАТ</em></span>
+<span class="bl-mock-bar"></span>`;
+
+export const STAGE_CFG = {
+  id: 'blur',
+  title: 'Приватный режим',
+  mode: 'scene',
+  src: 'widgets/blur/index.html',
+  width: WIDGET_W,
+  height: WIDGET_H,
+  fit: 0.97,
+  ratio: '16 / 9',
+  maxHeight: 460,
+  minHeight: 240,
+  requestAction: 'BLUR_REQUEST_STATE',
+  mockHtml: MOCK_HTML,
+  off: {
+    title: 'Эфир открыт',
+    sub: 'Заглушка выключена — сцена видна зрителям. Нажмите, чтобы скрыть экран.',
+    showLabel: 'Скрыть экран'
+  }
+};
 
 export function isTrue(v) { return v === true || String(v) === 'true'; }
-
 export function normalizeHex(value, fallback) {
   let h = String(value ?? '').trim();
   if (!h) return fallback;
@@ -66,12 +90,10 @@ export function normalizeHex(value, fallback) {
   if (/^#[0-9a-f]{3}$/i.test(h)) h = '#' + h.slice(1).split('').map(c => c + c).join('');
   return /^#[0-9a-f]{6}$/i.test(h) ? h.toLowerCase() : fallback;
 }
-
 export function blurOf(state) { return state.config.widgets.blur || {}; }
 export function blurEnabled(c) { return c.enabled === undefined ? BLUR_DEFAULTS.enabled : isTrue(c.enabled); }
 export function blurTitle(c) { return String(c.title ?? BLUR_DEFAULTS.title).slice(0, TITLE_MAX); }
 export function blurSubtitle(c) { return String(c.subtitle ?? BLUR_DEFAULTS.subtitle).slice(0, SUB_MAX); }
-
 export function setText(id, value) {
   const el = document.getElementById(id);
   const next = String(value);

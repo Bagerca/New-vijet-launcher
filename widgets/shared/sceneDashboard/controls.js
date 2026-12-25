@@ -1,11 +1,12 @@
 // ФАЙЛ: widgets/shared/sceneDashboard/controls.js
-/* ФАЙЛ: widgets/shared/sceneDashboard/controls.js — v1
-* КОНТРОЛЫ ЭКРАНА СЦЕНЫ: тексты, палитры, размер заголовка, лаборатория
-* отсчёта, чипы команд, сброс.
+/* ФАЙЛ: widgets/shared/sceneDashboard/controls.js — v2
+* КОНТРОЛЫ ЭКРАНА СЦЕНЫ: тексты, палитры, размер заголовка финала,
+* проигрывание появления, чипы команд, сброс.
 *
-* Вынесено из sceneDashboard.js v2 без изменений логики и текстов.
-* ЕДИНСТВЕННОЕ ОТЛИЧИЕ ОТ МОНОЛИТА: store приходит в конструктор,
-* а не берётся из импорта модуля-оркестратора.
+* ЧТО ИЗМЕНИЛОСЬ ПРОТИВ v1:
+*   Обратный отсчёт удалён — убраны minutes(), stepMinutes() и весь
+*   блок синхронизации степпера минут и кнопки паузы.Laboratory теперь
+*   общая для обоих экранов: адресат + «Проиграть появление».
 */
 import { copyText } from '../../../js/utils/clipboard.js';
 import { KINDS } from './constants.js';
@@ -24,13 +25,17 @@ this.target = 'all';
 this.chipTimers = new Map();
 this._mounted = false;
 }
+
 mount() { this._mounted = true; this.syncTarget(); }
+
 unmount() {
 this._mounted = false;
 for (const t of this.chipTimers.values()) clearTimeout(t);
 this.chipTimers.clear();
 }
+
 conf() { return this.K.normalize(this.K.confOf(this.store.getState())); }
+
 set(patch) {
 try { this.store.updateConfig({ widgets: { [this.K.id]: patch } }); return true; }
 catch (e) {
@@ -39,6 +44,7 @@ this.toast.error('Настройка не сохранилась.');
 return false;
 }
 }
+
 syncTarget() {
 const root = document.getElementById('sc-main');
 if (!root) return;
@@ -48,12 +54,14 @@ b.classList.toggle('is-active', on);
 b.setAttribute('aria-pressed', on ? 'true' : 'false');
 });
 }
+
 setTarget(id) {
 if (!TARGETS.some(t => t.id === id)) return;
 this.target = id;
 this.syncTarget();
 this.toast.info({ preview: 'Действия уходят только в превью.', obs: 'Действия уходят в OBS — на стрим.', all: 'Действия уходят и в превью, и в OBS.' }[id]);
 }
+
 guard() {
 if (this.target !== 'preview' && !this.store.getState().serverOnline) {
 this.toast.error('Нет связи с сервером — действие в OBS не доставлено.');
@@ -61,18 +69,13 @@ return false;
 }
 return true;
 }
+
 emit(action, extra) {
 if (!this.guard()) return false;
 this.store.broadcastAction(action, { target: this.target, ...(extra || {}) });
 return true;
 }
-minutes() {
-return clampInt(this.K.confOf(this.store.getState()).timerMinutes, LIMITS.timerMinutes[0], LIMITS.timerMinutes[1], 5);
-}
-stepMinutes(delta) {
-const next = clampInt(this.minutes() + delta, LIMITS.timerMinutes[0], LIMITS.timerMinutes[1], 5);
-this.set({ timerMinutes: next });
-}
+
 onInput(e) {
 const t = e.target;
 if (!t.hasAttribute || !t.hasAttribute('data-sc-key')) return false;
@@ -100,6 +103,7 @@ return true;
 }
 return false;
 }
+
 onChange(e) {
 const t = e.target;
 if (!t.hasAttribute || !t.hasAttribute('data-sc-key') || t.type !== 'checkbox') return false;
@@ -108,11 +112,13 @@ this.set({ [key]: t.checked });
 if (key === 'showChatPanel') this.toast.info(t.checked ? 'Колодец чата показан.' : 'Колодец чата скрыт — лента останется поверх фона.');
 return true;
 }
+
 palette(id) {
 const p = PALETTES.find(x => x.id === id);
 if (!p) return;
 if (this.set({ accentPink: p.pink, accentGreen: p.green })) this.toast.success(`Палитра «${p.label}» применена.`);
 }
+
 preset(id) {
 const p = this.K.presets.find(x => x.id === id);
 if (!p) return;
@@ -121,6 +127,7 @@ const patch = this.kind === 'start'
 : { title: p.title, subtitle: p.subtitle };
 if (this.set(patch)) this.toast.success(`Текст «${p.label}» применён.`);
 }
+
 random() {
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const p = pick(PALETTES);
@@ -130,6 +137,7 @@ const patch = this.kind === 'start'
 : { accentPink: p.pink, accentGreen: p.green, title: t.title, subtitle: t.subtitle, titleSize: 60 + Math.floor(Math.random() * 50) };
 if (this.set(patch)) this.toast.success('Случайный стиль применён.');
 }
+
 reset() {
 try {
 this.store.resetWidgetToDefaults(this.K.id);
@@ -139,6 +147,7 @@ console.error('[SceneDash:controls] Сброс не удался:', e);
 this.toast.error('Сброс не удался.');
 }
 }
+
 async copyChip(chip, text) {
 const ok = await copyText(text);
 if (!ok) { this.toast.error(`Не удалось скопировать. Команда: ${text}`); return; }
@@ -156,7 +165,8 @@ const el = chip.querySelector('.sc-chip-ic');
 if (el) el.innerHTML = ic('copy');
 }, 1400));
 }
-render(state, live) {
+
+render(state) {
 if (!this._mounted) return;
 const c = this.K.normalize(this.K.confOf(state));
 const root = document.getElementById('sc-main');
@@ -189,20 +199,5 @@ const on = Boolean(p) && p.pink === c.accentPink && p.green === c.accentGreen;
 b.classList.toggle('is-active', on);
 b.setAttribute('aria-pressed', on ? 'true' : 'false');
 });
-if (this.kind === 'start') {
-const m = this.minutes();
-setText('sc-min-val', m);
-const minus = document.getElementById('sc-min-minus');
-const plus = document.getElementById('sc-min-plus');
-if (minus) minus.disabled = m <= LIMITS.timerMinutes[0];
-if (plus) plus.disabled = m >= LIMITS.timerMinutes[1];
-const pause = document.getElementById('sc-pause');
-if (pause) {
-const paused = Boolean(live && live.paused);
-pause.innerHTML = paused ? `${ic('play')} Продолжить` : `${ic('pause')} Пауза`;
-pause.classList.toggle('is-armed', paused);
-pause.disabled = Boolean(live && live.done);
-}
-}
 }
 }

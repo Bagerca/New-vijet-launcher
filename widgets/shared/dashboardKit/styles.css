@@ -1,11 +1,17 @@
-/* widgets/shared/dashboardKit/styles.css */
-/* ФАЙЛ: widgets/shared/dashboardKit/styles.css — v3 (шапка, стенд, модалка команд)
-* ДОБАВЛЕНО (аддитивно): .dk-btn.is-spin, состояния HUD-чипов is-live / is-warn / is-hidden.
-* Существующие правила не изменены — медиа-карточка выглядит ровно как раньше. */
+/* ФАЙЛ: widgets/shared/dashboardKit/styles.css */
+/* ФАЙЛ: widgets/shared/dashboardKit/styles.css — v4 (шапка, стенд, модалка команд)
+*
+* НОВОЕ В v4: .dk-title svg получил явный размер 18×18 и flex-shrink: 0.
+* Часть иконок (lock, play, stop, noSignal…) объявлена в icons.js БЕЗ
+* width/height — в заголовке такой SVG растягивался до потолка
+* #v2-dynamic-content svg { max-width: 64px } из widgets-v2.css.
+* Шапка теперь сама владеет размером иконки: единый 18px у всех виджетов,
+* независимо от внутренних атрибутов значка. Остальные правила не изменены.
+*/
 .dk-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); flex-wrap: wrap; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border-subtle); }
 .dk-head-left, .dk-head-right { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; }
 .dk-title { font-size: 18px; font-weight: 800; display: flex; align-items: center; gap: 8px; color: var(--text-primary); margin-right: 6px; }
-.dk-title svg { color: var(--accent-secondary); }
+.dk-title svg { width: 18px; height: 18px; flex-shrink: 0; color: var(--accent-secondary); }
 .dk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 10px 16px; border-radius: var(--radius-sm); border: 1px solid var(--border-hover); background: var(--bg-surface); color: var(--text-primary); font-family: inherit; font-size: 12px; font-weight: 800; letter-spacing: 0.4px; cursor: pointer; transition: all 0.2s ease; white-space: nowrap; }
 .dk-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
 .dk-btn:hover:not(:disabled) { transform: translateY(-1px); }

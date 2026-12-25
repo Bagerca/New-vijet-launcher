@@ -1,8 +1,14 @@
 // ФАЙЛ: data/v2Registry.js
-/* ФАЙЛ: data/v2Registry.js — v12 (выведены дашборды alerts / shoutout / tts / particles)
+/* ФАЙЛ: data/v2Registry.js — v13 (chat: параметр view выведен из эксплуатации)
 *
 * Единственный источник правды о дашбордах «Оверлеев».
 * Его читает js/views/widgetsV2View.js (навигация и загрузка модулей).
+*
+* НОВОЕ В v13: у chat ownParams стал пустым. Кастомный стенд с режимами
+* «Крупно/Сцена» заменён универсальным превью dashboardKit — параметр ?view
+* больше не используется и не пробрасывается в ссылки навигации.
+* Старые deep-ссылки #/widgets-v2?id=chat&view=scene не ломаются: параметр
+* просто игнорируется дашбордом.
 *
 * covers — какие записи widgetsManifest закрывает дашборд (frame закрывает и лису).
 * Добавил новый дашборд в widgets/<id>/dashboard/Dashboard.js — допиши строку сюда,
@@ -13,7 +19,7 @@ const RAW_DASHBOARDS = [
   { id: 'media', ownParams: ['cat', 'sort'], covers: [{ id: 'media', label: 'Карточка активности' }] },
   { id: 'socials', ownParams: [], covers: [{ id: 'socials', label: 'Ротатор соцсетей' }] },
   { id: 'deaths', ownParams: [], covers: [{ id: 'deaths', label: 'Счётчик смертей' }] },
-  { id: 'chat', ownParams: ['view'], covers: [{ id: 'chat', label: 'Чат Twitch' }] },
+  { id: 'chat', ownParams: [], covers: [{ id: 'chat', label: 'Чат Twitch' }] },
   {
     id: 'frame',
     ownParams: [],

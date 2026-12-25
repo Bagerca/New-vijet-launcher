@@ -1,15 +1,19 @@
-/* ФАЙЛ: data/configContract.js — v2
+// ФАЙЛ: data/configContract.js
+/* ФАЙЛ: data/configContract.js — v5
 * ЧИСТЫЙ КОНТРАКТ КОНФИГА. Единственное место, где описано то, чего нет в манифесте:
 * служебные поля корня, структурированные данные (словари/списки), legacy-ключи и миграции.
 *
 * ВАЖНО: модуль намеренно без зависимостей и без обращений к window/fs —
 * его читают ОБА рантайма: браузер (import) и Node-бэкенд (динамический import()).
 *
-* Типы и дефолты обычных контролов живут в data/widgetsManifest.js — здесь их НЕ дублируем.
+* НОВОЕ В v5: ticker.speed и ticker.interval выведены из эксплуатации.
+* Дашборд бегущей строки больше не показывает ритм — темп задаётся паком.
+* Ключи остаются в конфиге (данные не теряются), сервер их нормализует,
+* мобильная панель их скрывает. Чат-команды !tickerspd / !tickerint продолжают
+* работать и перечислены в data/chatCommands.js, чтобы «Инструкция» их не потеряла.
 *
-* НОВОЕ В v2: DEPRECATED_FIELDS — реестр выведенных из эксплуатации контролов.
-* Ключ остаётся в конфиге и нормализуется сервером (старые конфиги не ломаются,
-* значение не теряется), но интерфейсы его больше не показывают.
+* СОХРАНЕНО ИЗ v4: emotes.size/speed/glow/blur/sway выведены из эксплуатации.
+* СОХРАНЕНО ИЗ v3: DEPRECATED_ACTIONS — реестр выведенных кнопок-действий.
 */
 
 /** Версия схемы конфига. Растёт только при несовместимых изменениях структуры. */
@@ -20,10 +24,10 @@ export const PROTOCOL_VERSION = 2;
 
 /** Поля корня конфига, не принадлежащие виджетам. */
 export const ROOT_FIELDS = {
-obsPath: { type: 'string', default: '' },
-twitchChannel: { type: 'string', default: '' },
-githubRepo: { type: 'string', default: 'Bagerca/New-vijet-launcher' },
-scenePackRepo: { type: 'string', default: '' }
+  obsPath: { type: 'string', default: '' },
+  twitchChannel: { type: 'string', default: '' },
+  githubRepo: { type: 'string', default: 'Bagerca/New-vijet-launcher' },
+  scenePackRepo: { type: 'string', default: '' }
 };
 
 /** Ключи-«мастер-тумблеры»: порядок важен — первый найденный управляет видимостью виджета. */
@@ -32,18 +36,17 @@ export const MASTER_KEYS = ['enabled', 'isActive', 'isVisible', 'playlistEnabled
 /**
 * Структурированные поля: заменяются ЦЕЛИКОМ, а не сливаются по ключам.
 * kind 'map'  — словарь (ник → настройки), kind 'list' — массив записей.
-* Из этого списка автоматически выводится набор атомарных путей для merge/diff.
 */
 export const STRUCTURED = {
-chat: {
-userSkins: { kind: 'map', default: {} }
-},
-socials: {
-networks: { kind: 'list', default: [] }
-},
-media: {
-custom: { kind: 'list', default: [] }
-}
+  chat: {
+    userSkins: { kind: 'map', default: {} }
+  },
+  socials: {
+    networks: { kind: 'list', default: [] }
+  },
+  media: {
+    custom: { kind: 'list', default: [] }
+  }
 };
 
 /**
@@ -51,61 +54,79 @@ custom: { kind: 'list', default: [] }
 * отдельным контролом в манифесте. Сохраняем и типизируем, чтобы не потерять.
 */
 export const EXTRA_FIELDS = {
-media: {
-type: { type: 'string', default: 'lib' },
-query: { type: 'string', default: '' }
-},
-socials: {
-tiktokHandle: { type: 'string', default: '' }
-}
+  media: {
+    type: { type: 'string', default: 'lib' },
+    query: { type: 'string', default: '' }
+  },
+  socials: {
+    tiktokHandle: { type: 'string', default: '' }
+  }
 };
 
 /**
 * ВЫВЕДЕННЫЕ ИЗ ЭКСПЛУАТАЦИИ КОНТРОЛЫ.
 *
-* Зачем отдельный реестр, а не удаление из манифеста: значение ключа уже
-* лежит в config.json у стримеров. Удалять его — терять данные; оставлять
-* контрол в интерфейсе — показывать ручку, которая ничего не делает.
-* Реестр решает обе задачи: сервер продолжает нормализовать ключ (данные
-* целы, откат возможен), а интерфейсы его скрывают.
+* Значение ключа уже лежит в config.json у стримеров. Удалять его — терять
+* данные; оставлять контрол в интерфейсе — показывать ручку, которой не
+* пользуются. Реестр решает обе задачи: сервер продолжает нормализовать ключ,
+* а интерфейсы его скрывают.
 *
-* Потребители: widgets/panel/script.js (мобильная панель модератора).
-* Дашборды экранов сцен поля уже не рисуют — см. shared/sceneScreens.js.
+* Потребители: widgets/panel/script.js, js/views/guideView.js.
 *
-* chatHint: заглушка внутри колодца чата («Здесь появится чат трансляции»).
-* Колодец унифицирован (widgets/shared/sceneChatWell.js) и его тело пустое —
-* поверх рисует настоящий виджет чата, подсказка не нужна ни на одной сцене.
+* chatHint    — заглушка внутри колодца чата; колодец унифицирован и пуст.
+* timerMinutes / doneText — обратный отсчёт экрана начала удалён целиком.
+* emotes.*    — визуальный тюнинг смайлов задаётся паком.
+* ticker.speed / interval — темп строки задаётся паком; модераторам остаются
+*   команды !tickerspd и !tickerint (см. data/chatCommands.js).
 */
 export const DEPRECATED_FIELDS = {
-startscreen: ['chatHint'],
-endscreen: ['chatHint']
+  startscreen: ['chatHint', 'timerMinutes', 'doneText'],
+  endscreen: ['chatHint'],
+  emotes: ['size', 'speed', 'glow', 'blur', 'sway'],
+  ticker: ['speed', 'interval']
+};
+
+/**
+* ВЫВЕДЕННЫЕ ИЗ ЭКСПЛУАТАЦИИ КНОПКИ-ДЕЙСТВИЯ.
+* У кнопки нет key — опознаём по action.
+*/
+export const DEPRECATED_ACTIONS = {
+  startscreen: [
+    'STARTSCREEN_TIMER_RESTART',
+    'STARTSCREEN_TIMER_SET',
+    'STARTSCREEN_TIMER_PAUSE'
+  ]
 };
 
 /** Список устаревших ключей виджета (пустой массив, если их нет). */
 export function deprecatedKeysFor(widgetId) {
-const list = DEPRECATED_FIELDS[String(widgetId || '').toLowerCase()];
-return Array.isArray(list) ? list.slice() : [];
+  const list = DEPRECATED_FIELDS[String(widgetId || '').toLowerCase()];
+  return Array.isArray(list) ? list.slice() : [];
+}
+
+/** Список устаревших действий виджета (пустой массив, если их нет). */
+export function deprecatedActionsFor(widgetId) {
+  const list = DEPRECATED_ACTIONS[String(widgetId || '').toLowerCase()];
+  return Array.isArray(list) ? list.slice() : [];
 }
 
 /**
 * Миграции legacy-ключей. Выполняются ДО нормализации, идемпотентны.
-* transform получает (значение, весь объект виджета) и возвращает новое значение.
-* Если целевой ключ уже заполнен — источник просто удаляется.
 */
 export const MIGRATIONS = [
-{
-id: 'chat-avatar-size-to-scale',
-widget: 'chat',
-from: 'avatarSize',
-to: 'avatarScale',
-transform: (value, widget) => {
-const px = parseInt(value, 10);
-if (!Number.isFinite(px)) return undefined;
-if (px === 34) return 135; // исторический дефолт пака
-const nick = parseInt(widget.nickSize, 10) || 21;
-return Math.max(80, Math.min(300, Math.round((px / Math.max(1, nick)) * 100)));
-}
-}
+  {
+    id: 'chat-avatar-size-to-scale',
+    widget: 'chat',
+    from: 'avatarSize',
+    to: 'avatarScale',
+    transform: (value, widget) => {
+      const px = parseInt(value, 10);
+      if (!Number.isFinite(px)) return undefined;
+      if (px === 34) return 135; // исторический дефолт пака
+      const nick = parseInt(widget.nickSize, 10) || 21;
+      return Math.max(80, Math.min(300, Math.round((px / Math.max(1, nick)) * 100)));
+    }
+  }
 ];
 
 /** Пути, которые никогда не пишем и не читаем (защита от прототипного загрязнения). */

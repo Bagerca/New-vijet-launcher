@@ -1,17 +1,25 @@
-/* ФАЙЛ: widgets/chat/dashboard/constants.js — v4 (OBS-координаты чата приведены к новой раскладке «Общения») */
+// ФАЙЛ: widgets/chat/dashboard/constants.js
+/* ФАЙЛ: widgets/chat/dashboard/constants.js — v10
+*
+* НОВОЕ В v10:
+*   COMMANDS пополнились рубильниками кастомных баблов (!chatcustom).
+*   CSS_FILES: добавлен inspector.css (детальный осмотр поверх стенда) и
+*   возвращён bubble.css — осмотр рисует НАСТОЯЩИЙ бабл в документе лаунчера,
+*   поэтому базовые стили бабла снова нужны здесь.
+*   CSS_VERSION поднят до v10.
+*/
 import { icons } from '../../../js/utils/icons.js';
+
 export const ic = (n) => (typeof icons[n] === 'function' ? icons[n]() : '');
 export const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
 export const LIVE_TTL = 14000;
-export const LOG_KEY = 'cd_chat_log_v1';
-export const LOG_MAX = 80;
-export const ARM_MS = 3000;
-export const WIDGET_W = 540, WIDGET_H = 1040;
-export const SCENE_W = 1920, SCENE_H = 1080;
-/* Новая раскладка «Общения»: чат @ (1371, 41) scale 0.961 → футпринт 519×999. */
-export const OBS_X = 1371, OBS_Y = 41, OBS_S = 0.961;
+export const WIDGET_W = 540;
+export const WIDGET_H = 1040;
+
 export const COLORS = ['#ff4d85', '#00e5ff', '#00ff66', '#ff8c00', '#9146ff', '#ffd166', '#ff0050', '#24a1de'];
 export const EMOTE_CHIPS = ['Kappa', 'LUL', 'Keepo', 'Kreygasm', 'BibleThump', 'WutFace', 'HeyGuys', 'SeemGood'];
+
 export const PRESETS = [
 { id: 'plain', label: 'Обычное', data: { user: 'zloy_kot', color: '#00e5ff', text: 'привет, го катку' } },
 { id: 'emotes', label: 'Смайлы', data: { user: 'emote_lord', color: '#ff8c00', text: 'Kappa LUL это было легендарно Kreygasm' } },
@@ -25,6 +33,7 @@ export const PRESETS = [
 { id: 'photo', label: 'Фото', data: { user: 'BAGERcaa', color: '#ff0050', text: 'https://img.hishi.icu/post/niqPWkJ6QOu2FgNTQmllpQ', badges: { mod: true } } },
 { id: 'photoText', label: 'Фото+текст', data: { user: 'BAGERcaa', color: '#ff0050', text: 'смотрите что нашёл https://img.hishi.icu/post/niqPWkJ6QOu2FgNTQmllpQ', badges: { mod: true } } }
 ];
+
 export const STORM = [
 { user: 'fast_one', color: '#00e5ff', text: 'первый нах Kappa' },
 { user: 'night_fox', color: '#ff8c00', text: 'ахахах что это было LUL' },
@@ -35,9 +44,13 @@ export const STORM = [
 { user: 'mod_helper', color: '#00ad03', text: 'правила в описании, не спамим', badges: { mod: true } },
 { user: 'loyal_sub', color: '#e005b9', text: '12 месяцев вместе Keepo', badges: { subscriber: true } }
 ];
+
 export const COMMANDS = [
 { cmd: '!chat', copy: '!chat on', title: 'Показать / скрыть чат: on, off' },
-{ cmd: '!chatskin', copy: '!chatskin neon', title: 'Скин бабла (включая персональные из реестра)' },
+{ cmd: '!chatskin', copy: '!chatskin neon', title: 'Базовый скин бабла для всех сообщений' },
+{ cmd: '!chatcustom', copy: '!chatcustom off', title: 'Кастомные баблы целиком: on, off (без аргумента — переключить). Алиас !chatbubbles' },
+{ cmd: '!chatcustom <ник>', copy: '!chatcustom bagercaa off', title: 'Точечно: бабл конкретного зрителя on / off. Системный бабл сам не вернётся' },
+{ cmd: '!chatcustom <ник> reset', copy: '!chatcustom bagercaa reset', title: 'Снять перекрытие и вернуть системный бабл зрителя' },
 { cmd: '!chatlife', copy: '!chatlife 30', title: 'Время жизни сообщения (0 — всегда)' },
 { cmd: '!chatmax', copy: '!chatmax 8', title: 'Максимум сообщений в кадре' },
 { cmd: '!chatsz', copy: '!chatsz 26', title: 'Размер текста сообщения (14–40)' },
@@ -48,14 +61,54 @@ export const COMMANDS = [
 { cmd: '!chatpause', copy: '!chatpause on', title: 'Пауза потока' },
 { cmd: '!chatclear', copy: '!chatclear', title: 'Очистить чат на экране' }
 ];
-export const CSS_VERSION = 'v5';
+
+export const HEADER_CFG = {
+id: 'chat',
+title: 'Чат Twitch',
+icon: 'twitch',
+commands: COMMANDS,
+reset: true,
+resetTitle: 'Сбросить чат к настройкам по умолчанию',
+resetToast: 'Сброс чата — подтвердите повторным нажатием. Вернутся настройки оформления и фильтров; системные баблы останутся у своих ников.',
+master: {
+key: 'isActive',
+label: 'ЧАТ ВКЛ.',
+default: true,
+title: 'Мастер-выключатель: показывать чат на стриме',
+toastOn: 'Чат показан на стриме.',
+toastOff: 'Чат скрыт со стрима.'
+}
+};
+
+export const STAGE_CFG = {
+id: 'chat',
+title: 'Чат Twitch',
+mode: 'widget',
+src: 'widgets/chat/index.html',
+width: WIDGET_W,
+height: WIDGET_H,
+fit: 0.97,
+ratio: '16 / 9',
+maxHeight: 460,
+minHeight: 240,
+requestAction: 'CHAT_REQUEST_STATE',
+off: {
+title: 'Чат скрыт',
+sub: 'Сообщения обрабатываются, но на стриме чат не показывается.',
+showLabel: 'Показать на экране'
+}
+};
+
+export const CSS_VERSION = 'v10';
 export const CSS_TIMEOUT = 3000;
 export const CSS_FILES = [
 { id: 'cd-css-base', href: `widgets/chat/dashboard/styles/base.css?${CSS_VERSION}` },
 { id: 'cd-css-stage', href: `widgets/chat/dashboard/styles/stage.css?${CSS_VERSION}` },
 { id: 'cd-css-panels', href: `widgets/chat/dashboard/styles/panels.css?${CSS_VERSION}` },
+{ id: 'cd-css-inspector', href: `widgets/chat/dashboard/styles/inspector.css?${CSS_VERSION}` },
 { id: 'cd-css-bubble', href: `widgets/chat/bubble.css?${CSS_VERSION}` }
 ];
+
 export function unitFor(k) {
 if (['bgOpacity', 'shadow', 'emoteScale', 'lineHeight', 'avatarScale'].includes(k)) return '%';
 if (k === 'messageLife') return 'с';

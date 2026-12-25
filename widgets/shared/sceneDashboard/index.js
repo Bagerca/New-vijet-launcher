@@ -1,22 +1,22 @@
 // ФАЙЛ: widgets/shared/sceneDashboard/index.js
-/* ФАЙЛ: widgets/shared/sceneDashboard/index.js — v1
+/* ФАЙЛ: widgets/shared/sceneDashboard/index.js — v2
 * ФАБРИКА ДАШБОРДОВ ЭКРАНОВ СЦЕН: жизненный цикл, маршрутизация кликов,
 * подписки, склейка модулей.
 *
-* Вынесено из sceneDashboard.js v2. Поведение 1:1, включая D1:
-*  • реестр виджетов приходит push'ем, периодического опроса нет;
-*  • тик — visibleInterval (пауза в свёрнутом окне + catch-up при возврате).
+* ЧТО ИЗМЕНИЛОСЬ ПРОТИВ v1:
+*   Обратный отсчёт удалён с экрана начала: из роутера кликов убраны
+*   min-minus / min-plus / restart / quick / pause, из подписки на
+*   STARTSCREEN_STATE — поля remaining / running / paused / done / minutes.
+*   Живой сигнал теперь несёт тексты и видимость колодца чата.
 *
-* ОТЛИЧИЯ ОТ МОНОЛИТА (оба — устранение скрытой связи):
-*  • ctx живёт в замыкании фабрики, а не в модуле: «Начало» и «Конец»
-*    больше не делят одно состояние;
-*  • Stage и Controls получают store/toast явно, статус-функции принимают ctx.
+* СОХРАНЕНО: push-реестр вместо опроса, visibleInterval-тик, ctx в замыкании
+* фабрики (экраны не делят состояние), явная передача store/toast в модули.
 */
 import { store } from '../../../js/store.js';
 import { Toast } from '../../../js/components/toast.js';
 import { setHashParams } from '../../../js/utils/hashParams.js';
 import { visibleInterval } from '../../../js/utils/visibleInterval.js';
-import { BRAND_PINK, BRAND_GREEN, fmtClock } from '../sceneScreens.js';
+import { BRAND_PINK, BRAND_GREEN } from '../sceneScreens.js';
 import { KINDS, RELOAD_GRACE_MS } from './constants.js';
 import { preload } from './css.js';
 import { renderTemplate } from './template.js';
@@ -99,20 +99,6 @@ case 'copy': ctx.controls.copyChip(btn, arg || ''); return;
 case 'test':
 if (ctx.controls.emit(K.testAction, {})) ctx.toast.success('Появление проиграно.');
 return;
-case 'min-minus': ctx.controls.stepMinutes(-1); return;
-case 'min-plus': ctx.controls.stepMinutes(1); return;
-case 'restart':
-if (ctx.controls.emit('STARTSCREEN_TIMER_RESTART', { minutes: ctx.controls.minutes() })) ctx.toast.success('Отсчёт перезапущен.');
-return;
-case 'quick':
-if (ctx.controls.emit('STARTSCREEN_TIMER_SET', { seconds: Number(arg) || 0 })) ctx.toast.success(Number(arg) > 0 ? `Отсчёт: ${fmtClock(Number(arg))}.` : 'Показан финальный текст.');
-return;
-case 'pause': {
-const live = pickLive(ctx);
-const next = !(live && live.paused);
-if (ctx.controls.emit('STARTSCREEN_TIMER_PAUSE', { paused: next })) ctx.toast.info(next ? 'Отсчёт на паузе.' : 'Отсчёт продолжен.');
-return;
-}
 default: return;
 }
 }
@@ -164,11 +150,8 @@ if (action !== K.stateAction || !payload) return;
 const source = payload.source === 'obs' ? 'obs' : 'preview';
 ctx.live[source] = {
 source,
-remaining: Number(payload.remaining) || 0,
-running: Boolean(payload.running),
-paused: Boolean(payload.paused),
-done: Boolean(payload.done),
-minutes: Number(payload.minutes) || 0,
+statusText: String(payload.statusText || ''),
+footerText: String(payload.footerText || ''),
 titleSize: Number(payload.titleSize) || 85,
 showChatPanel: payload.showChatPanel !== false,
 master: Boolean(payload.master),
@@ -177,12 +160,12 @@ ts: Number(payload.ts || Date.now())
 if (source === 'obs') ctx.busyUntil = 0;
 evaluate();
 });
-// D1: тик только на видимом окне; реестр приходит push'ем, не опросом.
+// Тик только на видимом окне; реестр приходит push'ем, не опросом.
 ctx.stopTick = visibleInterval(() => evaluate(), 1000);
 evaluate();
 store.broadcastAction(K.requestAction, {});
 requestRoster();
-console.log(`[SceneDash] ${K.id} смонтирован (модульный, push-реестр + visibility-guard)`, params);
+console.log(`[SceneDash] ${K.id} смонтирован (без отсчёта, push-реестр + visibility-guard)`, params);
 }
 
 function onParamsChange(params) {

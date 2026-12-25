@@ -1,18 +1,18 @@
-/* ФАЙЛ: widgets/shared/sceneScreens.js — v3
+/* ФАЙЛ: widgets/shared/sceneScreens.js — v4
 * ОБЩИЕ ДАННЫЕ ЭКРАНОВ СЦЕН: дефолты, лимиты, палитры, направляющие, sanitize.
 *
-* ЧТО ИЗМЕНИЛОСЬ ПРОТИВ v2:
-*   Поле chatHint выведено из эксплуатации: заглушки «Здесь появится чат
-*   трансляции» / «Спасибо, что были в чате» больше нет ни на одной сцене.
-*   Колодец чата теперь общий (shared/sceneChatWell.js) и его тело пустое —
-*   поверх рисует настоящий виджет чата. Ключ chatHint остаётся в config.json
-*   как legacy: он объявлен в DEPRECATED_FIELDS (data/configContract.js),
-*   сервер его нормализует, но ни один интерфейс его не показывает.
-*   Из дефолтов, лимитов и нормализаторов поле убрано.
+* ЧТО ИЗМЕНИЛОСЬ ПРОТИВ v3:
+*   Обратный отсчёт экрана начала удалён. Убраны timerMinutes и doneText
+*   из дефолтов и нормализатора, LIMITS.timerMinutes, TEXT_MAX.done,
+*   QUICK_SECONDS, fmtClock и команды !timer / !startreset.
+*   Ключи timerMinutes и doneText остаются в config.json как legacy —
+*   они объявлены в DEPRECATED_FIELDS (data/configContract.js), сервер
+*   их нормализует, но ни один интерфейс не показывает и не исполняет.
+*   TARGETS сохранён: лаборатория появления по-прежнему выбирает адресата.
 *
 * СОХРАНЕНО: направляющие слоёв OBS из data/pack-manifest.json (SAFE_ZONES —
 * live-binding ESM), внутренняя геометрия экранов, палитры, пресеты текстов,
-* команды модераторов, безопасный текст сцены.
+* безопасный текст сцены, единый колодец чата без заглушки.
 */
 import { icons } from '../../js/utils/icons.js';
 
@@ -29,12 +29,10 @@ export const START_DEFAULTS = {
 text1: 'Ало,',
 text2: 'Здравствуйте,',
 text3: 'Добрый вечер',
-timerMinutes: 5,
 accentPink: BRAND_PINK,
 accentGreen: BRAND_GREEN,
 statusText: 'ОЖИДАНИЕ ТРАНСЛЯЦИИ',
 footerText: 'Заваривайте чаёк, скоро начинаем',
-doneText: 'ПОГНАЛИ!',
 chatTitle: 'Чат трансляции',
 showChatPanel: true
 };
@@ -50,11 +48,11 @@ chatTitle: 'Чат трансляции',
 showChatPanel: true
 };
 
-export const LIMITS = { timerMinutes: [0, 180], titleSize: [40, 120] };
+export const LIMITS = { titleSize: [40, 120] };
 
 export const TEXT_MAX = {
 line: 60, title: 120, subtitle: 160, status: 48,
-footer: 80, chatTitle: 32, done: 24
+footer: 80, chatTitle: 32
 };
 
 export const PALETTES = [
@@ -84,8 +82,6 @@ export const COMMANDS_START = [
 { cmd: '!st1', copy: '!st1 Ало,', title: 'Первая строка приветствия' },
 { cmd: '!st2', copy: '!st2 Здравствуйте,', title: 'Вторая строка приветствия' },
 { cmd: '!st3', copy: '!st3 Добрый вечер', title: 'Третья строка приветствия' },
-{ cmd: '!timer', copy: '!timer 5', title: 'Минут до старта (0–180). !timer reset — перезапустить отсчёт' },
-{ cmd: '!startreset', copy: '!startreset', title: 'Перезапустить обратный отсчёт с текущими минутами' },
 { cmd: '!sc1', copy: '!sc1 #ff007f', title: 'Акцент 1 (розовый): hex' },
 { cmd: '!sc2', copy: '!sc2 #00ff66', title: 'Акцент 2 (зелёный): hex' }
 ];
@@ -243,13 +239,6 @@ export const TARGETS = [
 { id: 'all', label: 'Везде', title: 'И превью, и OBS' }
 ];
 
-export const QUICK_SECONDS = [
-{ id: 'q300', label: '5:00', seconds: 300 },
-{ id: 'q60', label: '1:00', seconds: 60 },
-{ id: 'q10', label: '0:10', seconds: 10 },
-{ id: 'q0', label: 'ПОГНАЛИ', seconds: 0 }
-];
-
 export function isTrue(v) { return v === true || String(v) === 'true'; }
 
 export function clampInt(v, min, max, fb) {
@@ -287,12 +276,10 @@ return {
 text1: sanitizeSceneText(c.text1, TEXT_MAX.line),
 text2: sanitizeSceneText(c.text2, TEXT_MAX.line),
 text3: sanitizeSceneText(c.text3, TEXT_MAX.line),
-timerMinutes: clampInt(c.timerMinutes, LIMITS.timerMinutes[0], LIMITS.timerMinutes[1], START_DEFAULTS.timerMinutes),
 accentPink: normalizeHex(c.accentPink, BRAND_PINK),
 accentGreen: normalizeHex(c.accentGreen, BRAND_GREEN),
 statusText: sanitizeSceneText(c.statusText, TEXT_MAX.status),
 footerText: sanitizeSceneText(c.footerText, TEXT_MAX.footer),
-doneText: sanitizeSceneText(c.doneText, TEXT_MAX.done),
 chatTitle: sanitizeSceneText(c.chatTitle, TEXT_MAX.chatTitle),
 showChatPanel: c.showChatPanel === undefined ? true : isTrue(c.showChatPanel)
 };
@@ -314,13 +301,6 @@ showChatPanel: c.showChatPanel === undefined ? true : isTrue(c.showChatPanel)
 
 export function startOf(state) { return state.config.widgets.startscreen || {}; }
 export function endOf(state) { return state.config.widgets.endscreen || {}; }
-
-export function fmtClock(sec) {
-const s = Math.max(0, Math.floor(Number(sec) || 0));
-const m = Math.floor(s / 60);
-const r = s % 60;
-return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
-}
 
 export function setText(id, value) {
 const el = document.getElementById(id);

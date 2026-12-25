@@ -1,0 +1,399 @@
+/* ФАЙЛ: widgets/chat/custom/hollow.css — v4
+* ПЕРСОНАЛЬНЫЙ БАБЛ «HALLOWNEST».
+*
+* ЧТО ИСПРАВЛЕНО ПРОТИВ v3 — «ПРОПАСТЬ МЕЖДУ СООБЩЕНИЯМИ»:
+*   .hk-shell резервировал padding-top: --hk-lift (≈44px при аватаре 28px),
+*   а плита стартовала с той же отметки. Герб целиком оказывался ВНУТРИ плиты,
+*   и над ней повисала пустая прозрачная полоса в 44px. Вместе с ленточным
+*   gap 16px расстояние между баблами доходило до 60px.
+*   Теперь плита занимает весь блок (inset: 0), резерв убран, а герб получает
+*   обычный внутренний отступ тела. Силуэт и композиция прежние — лишнего
+*   воздуха сверху больше нет, шаг ленты снова равен --chat-gap.
+*
+* СОХРАНЕНО ИЗ v3: полная ширина чата в любом режиме, время · имя · бейджи
+* с равными зазорами, отсутствие нижней подписи и линейки, костяная резьба,
+* Заражение по кромкам, споры. Движение — только transform/opacity.
+*/
+.chat-block[data-skin="hollow"] {
+/* --- палитра темы --- */
+--hk-void: #050b11;
+--hk-deep: #0b1a24;
+--hk-stone: #122834;
+--hk-soul: #9fd8e8;
+--hk-bone: #e2f1f7;
+--hk-bone-line: rgba(226, 241, 247, 0.34);
+--hk-bone-hair: rgba(226, 241, 247, 0.14);
+--hk-ink: #eaf6fb;
+--hk-inf: #ff8a1f;
+--hk-inf-hot: #ffc978;
+--hk-inf-deep: #c8560b;
+/* --- геометрия таблички --- */
+--hk-medal: calc(var(--chat-avatar, 21px) * 1.9);
+--hk-radius: clamp(7px, calc(var(--chat-radius, 18px) * 0.55), 18px);
+--hk-pad-x: calc(var(--chat-pad, 14px) * 1.15);
+--hk-name-gap: calc(var(--chat-pad, 14px) * 0.8);
+--hk-serif: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, 'Times New Roman', serif;
+/* Полная ширина в любом режиме ширины. */
+width: var(--chat-width, 500px);
+min-width: 0;
+max-width: 100%;
+background: transparent;
+border: none;
+box-shadow: none;
+border-radius: 0;
+}
+/* Режим «По тексту»: ядро сужает бабл — табличка всё равно на всю ширину. */
+[data-width="fit"] .chat-block[data-skin="hollow"] {
+width: var(--chat-width, 500px);
+min-width: 0;
+}
+
+/* ================= КАРКАС ================= */
+.chat-block[data-skin="hollow"] .hk-shell {
+position: relative;
+isolation: isolate;
+}
+/* Каменная плита занимает весь бабл: пустой полосы сверху нет. */
+.chat-block[data-skin="hollow"] .hk-plate {
+position: absolute;
+inset: 0;
+border-radius: var(--hk-radius);
+border: 1px solid var(--hk-bone-line);
+background:
+radial-gradient(120% 78% at 50% 0%, rgba(159, 216, 232, 0.13) 0%, transparent 62%),
+radial-gradient(96% 70% at 50% 118%, rgba(255, 138, 31, 0.09) 0%, transparent 64%),
+linear-gradient(178deg, var(--hk-stone) 0%, var(--hk-deep) 48%, var(--hk-void) 100%);
+box-shadow:
+0 0 0 1px rgba(5, 11, 17, 0.9),
+0 18px 42px rgba(0, 0, 0, calc(0.62 * var(--chat-shadow, 0.6))),
+0 0 34px rgba(159, 216, 232, calc(0.20 * var(--chat-shadow, 0.6))),
+inset 0 1px 0 rgba(226, 241, 247, 0.10),
+inset 0 -30px 60px rgba(5, 11, 17, 0.55);
+backdrop-filter: blur(var(--chat-blur, 16px));
+-webkit-backdrop-filter: blur(var(--chat-blur, 16px));
+overflow: hidden;
+z-index: 0;
+}
+/* Внутренняя волосяная рамка — «двойная линия» резных панелей игры. */
+.chat-block[data-skin="hollow"] .hk-plate::before {
+content: '';
+position: absolute;
+inset: 5px;
+border: 1px solid var(--hk-bone-hair);
+border-radius: calc(var(--hk-radius) - 3px);
+pointer-events: none;
+}
+/* Фактура камня: статичные тонкие борозды, без анимации. */
+.chat-block[data-skin="hollow"] .hk-plate::after {
+content: '';
+position: absolute;
+inset: 0;
+pointer-events: none;
+background-image: repeating-linear-gradient(178deg, rgba(226, 241, 247, 0.028) 0 1px, transparent 1px 4px);
+opacity: 0.75;
+}
+
+/* ================= УГЛОВАЯ РЕЗЬБА ================= */
+.chat-block[data-skin="hollow"] .hk-corner {
+position: absolute;
+width: 34px;
+height: 34px;
+color: var(--hk-bone);
+opacity: 0.82;
+pointer-events: none;
+z-index: 3;
+filter: drop-shadow(0 0 5px rgba(159, 216, 232, 0.45));
+}
+.chat-block[data-skin="hollow"] .hk-corner svg { display: block; width: 100%; height: 100%; }
+.chat-block[data-skin="hollow"] .hk-tl { top: -3px; left: -3px; }
+.chat-block[data-skin="hollow"] .hk-tr { top: -3px; right: -3px; transform: scaleX(-1); }
+.chat-block[data-skin="hollow"] .hk-bl { bottom: -3px; left: -3px; transform: scaleY(-1); }
+.chat-block[data-skin="hollow"] .hk-br { bottom: -3px; right: -3px; transform: scale(-1, -1); }
+
+/* ================= ЗАРАЖЕНИЕ ================= */
+.chat-block[data-skin="hollow"] .hk-inf {
+position: absolute;
+pointer-events: none;
+z-index: 4;
+color: var(--hk-inf);
+filter: drop-shadow(0 0 9px rgba(255, 138, 31, 0.62));
+animation: hkBreathe 4.2s ease-in-out infinite;
+animation-delay: var(--hk-phase, 0s);
+}
+.chat-block[data-skin="hollow"] .hk-inf svg { display: block; width: 100%; height: auto; }
+.chat-block[data-skin="hollow"] .hk-inf-bl { width: 56px; left: -17px; bottom: -15px; }
+.chat-block[data-skin="hollow"] .hk-inf-tr {
+width: 40px;
+right: -14px;
+top: calc(var(--chat-pad, 14px) * 0.7);
+animation-delay: calc(var(--hk-phase, 0s) - 2.1s);
+}
+@keyframes hkBreathe {
+0%, 100% { opacity: 0.78; transform: scale(0.96); }
+50% { opacity: 1; transform: scale(1.05); }
+}
+/* Споры: поднимаются от нижней кромки, бесконечно, без JS-таймеров. */
+.chat-block[data-skin="hollow"] .hk-spore {
+position: absolute;
+bottom: 8px;
+left: var(--x, 50%);
+width: var(--s, 4px);
+height: var(--s, 4px);
+border-radius: 50%;
+background: var(--hk-inf-hot);
+box-shadow: 0 0 8px rgba(255, 138, 31, 0.95);
+pointer-events: none;
+z-index: 5;
+opacity: 0;
+animation: hkSpore var(--dur, 5.2s) linear var(--d, 0s) infinite;
+}
+@keyframes hkSpore {
+0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.35); }
+12% { opacity: 0.9; }
+70% { opacity: 0.55; }
+100% { opacity: 0; transform: translate3d(var(--dx, 8px), -86px, 0) scale(1.15); }
+}
+
+/* ================= ТЕЛО ТАБЛИЧКИ ================= */
+.chat-block[data-skin="hollow"] .hk-body {
+position: relative;
+z-index: 2;
+display: flex;
+flex-direction: column;
+align-items: center;
+padding:
+calc(var(--chat-pad, 14px) * 0.7)
+var(--hk-pad-x)
+calc(var(--chat-pad, 14px) * 1.1);
+}
+
+/* ---- герб: крылья + рога + медальон ---- */
+.chat-block[data-skin="hollow"] .hk-crest {
+display: flex;
+align-items: flex-end;
+justify-content: center;
+gap: 6px;
+width: 100%;
+}
+.chat-block[data-skin="hollow"] .hk-wing {
+flex: 0 1 68px;
+min-width: 22px;
+height: 24px;
+margin-bottom: calc(var(--chat-avatar, 21px) * 0.95 - 12px);
+color: var(--hk-bone);
+opacity: 0.7;
+filter: drop-shadow(0 0 4px rgba(159, 216, 232, 0.4));
+}
+.chat-block[data-skin="hollow"] .hk-wing svg { display: block; width: 100%; height: 100%; }
+.chat-block[data-skin="hollow"] .hk-wing-r { transform: scaleX(-1); }
+.chat-block[data-skin="hollow"] .hk-head {
+display: flex;
+flex-direction: column;
+align-items: center;
+flex-shrink: 0;
+}
+.chat-block[data-skin="hollow"] .hk-horns {
+width: calc(var(--chat-avatar, 21px) * 1.55);
+height: calc(var(--chat-avatar, 21px) * 0.62);
+margin-bottom: -3px;
+color: var(--hk-bone);
+filter: drop-shadow(0 0 7px rgba(226, 241, 247, 0.5));
+}
+.chat-block[data-skin="hollow"] .hk-horns svg { display: block; width: 100%; height: 100%; }
+.chat-block[data-skin="hollow"] .hk-medal {
+position: relative;
+width: var(--hk-medal);
+height: var(--hk-medal);
+flex-shrink: 0;
+}
+.chat-block[data-skin="hollow"] .hk-medal .chat-avatar {
+position: absolute;
+inset: 0;
+width: 100%;
+height: 100%;
+border-radius: 50%;
+background-color: rgba(159, 216, 232, 0.22);
+box-shadow:
+0 0 0 2px var(--hk-bone),
+0 0 0 4px rgba(5, 11, 17, 0.9),
+0 0 22px rgba(159, 216, 232, 0.55),
+inset 0 -6px 14px rgba(5, 11, 17, 0.45);
+}
+.chat-block[data-skin="hollow"] .hk-medal .chat-avatar::after {
+font-size: calc(var(--chat-avatar, 21px) * 0.74);
+font-family: var(--hk-serif);
+letter-spacing: 0;
+color: var(--hk-bone);
+text-shadow: 0 0 10px rgba(159, 216, 232, 0.7);
+}
+.chat-block[data-skin="hollow"] .hk-medal .chat-avatar-ring {
+position: absolute;
+inset: -7px;
+border-radius: 50%;
+border: 1px solid rgba(159, 216, 232, 0.55);
+animation: hkSoul 3.6s ease-in-out infinite;
+animation-delay: var(--hk-phase, 0s);
+}
+@keyframes hkSoul {
+0%, 100% { opacity: 0.32; transform: scale(0.97); }
+50% { opacity: 0.9; transform: scale(1.05); }
+}
+
+/* ---- строка имени: ВРЕМЯ · ИМЯ · БЕЙДЖИ ----
+* Боковые колонки равны, время прижато к имени справа, бейджи — слева.
+* Зазоры от имени одинаковые, имя всегда по центру под медальоном. */
+.chat-block[data-skin="hollow"] .hk-name-row {
+display: grid;
+grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+align-items: center;
+column-gap: var(--hk-name-gap);
+width: 100%;
+margin-top: 9px;
+}
+.chat-block[data-skin="hollow"] .hk-name-row .chat-time {
+justify-self: end;
+min-width: 0;
+overflow: hidden;
+text-overflow: ellipsis;
+white-space: nowrap;
+text-align: right;
+font-family: var(--font-mono, ui-monospace, 'JetBrains Mono', Consolas, monospace);
+font-size: calc(var(--chat-nick-size, 16px) * 0.62);
+font-weight: 700;
+letter-spacing: 0.6px;
+color: rgba(159, 216, 232, 0.62);
+opacity: 1;
+}
+.chat-block[data-skin="hollow"] .hk-name-row .chat-user {
+justify-self: center;
+min-width: 0;
+max-width: 100%;
+text-align: center;
+font-family: var(--hk-serif);
+font-size: calc(var(--chat-nick-size, 16px) * 1.02);
+font-weight: 700;
+letter-spacing: 0.2em;
+margin-right: -0.2em;
+text-transform: uppercase;
+color: var(--hk-bone);
+text-shadow: 0 0 14px rgba(159, 216, 232, 0.55), 0 2px 4px rgba(5, 11, 17, 0.9);
+}
+.chat-block[data-skin="hollow"] .hk-name-row .chat-badges {
+justify-self: start;
+min-width: 0;
+overflow: hidden;
+gap: 4px;
+}
+.chat-block[data-skin="hollow"] .chat-badge {
+height: calc(var(--chat-nick-size, 16px) * 0.82);
+padding: 0 6px;
+border-radius: 3px;
+background: rgba(5, 11, 17, 0.7);
+border: 1px solid currentColor;
+font-family: var(--hk-serif);
+font-size: calc(var(--chat-nick-size, 16px) * 0.5);
+letter-spacing: 0.12em;
+}
+.chat-block[data-skin="hollow"] .chat-badge[data-b="broadcaster"] { color: #ff6b68; }
+.chat-block[data-skin="hollow"] .chat-badge[data-b="mod"] { color: #6fe08a; }
+.chat-block[data-skin="hollow"] .chat-badge[data-b="vip"] { color: #ff86d8; }
+.chat-block[data-skin="hollow"] .chat-badge[data-b="sub"] { color: #b79cff; }
+.chat-block[data-skin="hollow"] .chat-badge[data-b="artist"] { color: var(--hk-inf-hot); }
+.chat-block[data-skin="hollow"] .chat-badge[data-b="founder"] { color: #ffd479; }
+[data-badge-style="dot"] .chat-block[data-skin="hollow"] .chat-badge {
+width: 7px; height: 7px; padding: 0; border-radius: 50%;
+background: currentColor; font-size: 0;
+}
+
+/* ---- ромбовидный разделитель ---- */
+.chat-block[data-skin="hollow"] .hk-rule {
+display: grid;
+grid-template-columns: 1fr auto 1fr;
+align-items: center;
+gap: 9px;
+width: 100%;
+margin: 10px 0 11px;
+}
+.chat-block[data-skin="hollow"] .hk-rule i {
+height: 1px;
+border-radius: 1px;
+background: linear-gradient(90deg, transparent, var(--hk-bone-line));
+}
+.chat-block[data-skin="hollow"] .hk-rule i:last-child {
+background: linear-gradient(270deg, transparent, var(--hk-bone-line));
+}
+.chat-block[data-skin="hollow"] .hk-rule b {
+width: 7px;
+height: 7px;
+transform: rotate(45deg);
+background: var(--hk-bone);
+box-shadow: 0 0 10px rgba(159, 216, 232, 0.8);
+}
+
+/* ---- флаг первого / выделенного сообщения ---- */
+.chat-block[data-skin="hollow"] .chat-flag {
+justify-content: center;
+margin-bottom: 8px;
+}
+.chat-block[data-skin="hollow"] .chat-flag-dot {
+background: var(--hk-inf);
+box-shadow: 0 0 9px rgba(255, 138, 31, 0.95);
+}
+.chat-block[data-skin="hollow"] .chat-flag-text {
+font-family: var(--hk-serif);
+color: var(--hk-inf-hot);
+letter-spacing: 0.22em;
+margin-right: -0.22em;
+}
+
+/* ---- ответ-эхо ---- */
+.chat-block[data-skin="hollow"] .chat-reply {
+width: 100%;
+margin-bottom: 9px;
+padding: 7px 10px;
+border-radius: calc(var(--hk-radius) - 3px);
+background: rgba(5, 11, 17, 0.55);
+border: 1px solid var(--hk-bone-hair);
+border-left: 2px solid rgba(159, 216, 232, 0.6);
+opacity: 0.95;
+}
+.chat-block[data-skin="hollow"] .chat-reply-bar { display: none; }
+.chat-block[data-skin="hollow"] .chat-reply-name {
+font-family: var(--hk-serif);
+letter-spacing: 0.08em;
+color: var(--hk-soul);
+}
+.chat-block[data-skin="hollow"] .chat-reply-text { color: rgba(234, 246, 251, 0.72); }
+.chat-block[data-skin="hollow"] .chat-reply-avatar { box-shadow: 0 0 0 1px var(--hk-bone-line); }
+
+/* ---- текст сообщения ---- */
+.chat-block[data-skin="hollow"] .hk-text {
+width: 100%;
+text-align: center;
+color: var(--hk-ink);
+text-shadow: 0 2px 5px rgba(5, 11, 17, 0.85), 0 0 16px rgba(159, 216, 232, 0.16);
+}
+.chat-block[data-skin="hollow"] .hk-text .chat-emote {
+filter: drop-shadow(0 0 6px rgba(159, 216, 232, 0.35));
+}
+
+/* ---- фото ---- */
+.chat-block[data-skin="hollow"] .chat-media { width: 100%; margin-top: 10px; }
+.chat-block[data-skin="hollow"] .chat-img-box {
+border: 1px solid var(--hk-bone-line);
+border-radius: calc(var(--hk-radius) - 3px);
+box-shadow: 0 8px 22px rgba(5, 11, 17, 0.6), inset 0 0 0 1px rgba(5, 11, 17, 0.7);
+}
+.chat-block[data-skin="hollow"] .chat-img-host {
+background: rgba(5, 11, 17, 0.78);
+color: var(--hk-soul);
+border: 1px solid var(--hk-bone-hair);
+}
+.chat-block[data-skin="hollow"] .chat-img-fallback { color: var(--hk-ink); }
+
+/* ================= ДОСТУПНОСТЬ ================= */
+@media (prefers-reduced-motion: reduce) {
+.chat-block[data-skin="hollow"] .hk-inf,
+.chat-block[data-skin="hollow"] .hk-medal .chat-avatar-ring { animation: none !important; }
+.chat-block[data-skin="hollow"] .hk-spore { animation: none !important; opacity: 0; }
+}

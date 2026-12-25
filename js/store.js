@@ -1,23 +1,27 @@
 // ФАЙЛ: js/store.js
-/* ФАЙЛ: js/store.js — v5.1 (патч-протокол proto 2; QUIET_ACTIONS очищен от выведенных виджетов)
+/* ФАЙЛ: js/store.js — v5.2 (превью видит тот же конфиг, что и OBS)
 *
-* ЧТО ИЗМЕНИЛОСЬ ПО СРАВНЕНИЮ С v4.3:
-*  • Запись конфига — только изменённые пути (UPDATE_CONFIG { patch, baseRev }),
-*    а не весь объект. Потерять чужие ключи стало невозможно, трафик упал на порядок.
-*  • Приём CONFIG_PATCH / CONFIG_ACK / SERVER_HELLO; отслеживание ревизии (rev).
-*    Разрыв ревизий → автоматический запрос полного снимка (CONFIG_REQUEST).
-*  • Полный снимок на входе (getConfig при старте, IPC-пуш) применяется как
-*    синхронизация и НЕ порождает запись — раньше это был скрытый шторм на старте.
-*  • Один сокет, backoff с jitter, периодический hello (иначе сервер вычистит из реестра).
-*  • Атомарные пути и версия протокола берутся из data/configContract.js.
+* ЧТО ИСПРАВЛЕНО ПРОТИВ v5.1 — «В OBS ФОТО БОЛЬШОЕ, В ПРЕВЬЮ СПЛЮЩЕНО»:
+*   Превью дашборда — это iframe на file://. WidgetCore в таком документе
+*   сознательно автономен: без WS и без /api/config, единственный источник
+*   конфига для него — общий снимок localStorage (CONFIG_KEY).
+*   Раньше снимок писался ТОЛЬКО в _flushWrites(), то есть после локальной
+*   правки._authorитетный снимок с сервера (IPC getConfig, remote-config-update,
+*   CONFIG_PATCH, CONFIG_ACK) применялся к состоянию, но на диск/в storage
+*   не попадал. Итог: сервер и OBS жили с новым конфигом (imageMaxHeight 840),
+*   а превью читало устаревший снимок (280) и рисовало кадр обрезанным.
 *
-* v5.1: из QUIET_ACTIONS убраны *_REQUEST_STATE виджетов alerts/shoutout/tts/particles —
-* они выведены из пака. Поведение остальных подписок не изменилось.
+*   Теперь ЛЮБОЕ применение авторитетного конфига планирует запись снимка
+*   (дебаунс 400 мс), а локальная правка пишет его немедленно. Превью получает
+*   его при загрузке и далее — по storage-событию. Один источник правды для
+*   OBS и для превью, без второго транспорта.
 *
-* Публичный API сохранён полностью: getState/state, setState, subscribe, onAction,
-* updateConfig, syncFromRemote, resetWidgetToDefaults, broadcastAction, addLog,
-* clearLogs, notify, setUpdateInfo, setPackInfo, setCompositeInfo,
-* ensureConnection, isServerOnline.
+* СОХРАНЕНО ИЗ v5.1: патч-протокол proto 2 (UPDATE_CONFIG {patch, baseRev}),
+* приём CONFIG_PATCH / CONFIG_ACK / SERVER_HELLO, ревизии и ресинк при разрыве,
+* снимок на входе не порождает обратную запись в сервер, один сокет с
+* backoff + jitter, периодический hello, атомарные пути из configContract.
+*
+* Публичный API не изменён.
 */
 import { widgetsManifest } from '../data/widgetsManifest.js';
 import { PROTOCOL_VERSION } from '../data/configContract.js';
@@ -39,6 +43,7 @@ const QUIET_ACTIONS = new Set([
 
 const WS_URL = 'ws://127.0.0.1:42069';
 const WRITE_COALESCE_MS = 90;
+const PERSIST_DEBOUNCE_MS = 400;
 const HELLO_MS = 5000;
 const RETRY_MIN_MS = 1200;
 const RETRY_MAX_MS = 10000;
@@ -113,6 +118,7 @@ export class Store {
     this._serverProto = 1;
     this._pendingOps = {};
     this._writeTimer = null;
+    this._persistTimer = null;
     this._lastConfigJson = '';
     this._initializeDefaults();
     this._loadStandaloneConfig();
@@ -129,8 +135,12 @@ export class Store {
         } catch (err) { console.warn('[Store] Битое действие в storage-событии:', err.message); }
       }
     });
-    window.addEventListener('pagehide', () => this._teardownWS());
-    console.log(`[Store] v5.1 готов. Electron: ${this.state.isElectronEnv}, протокол: ${this.PROTO}`);
+    window.addEventListener('pagehide', () => {
+      // Последний снимок обязан дойти до превью даже при закрытии окна.
+      if (this._persistTimer) this._persistSnapshot(true);
+      this._teardownWS();
+    });
+    console.log(`[Store] v5.2 готов. Electron: ${this.state.isElectronEnv}, протокол: ${this.PROTO}`);
   }
 
   /* ------------------------------------------------------------ транспорт */
@@ -318,6 +328,27 @@ export class Store {
     this._lastConfigJson = this._sig(this.state.config);
   }
 
+  /* ------------------------------------------- общий снимок для превью */
+  /**
+  * Единственный писатель снимка localStorage. Его читают автономные
+  * file://-страницы виджетов (превью дашбордов) — без этого они живут
+  * на устаревшем конфиге, пока OBS получает свежий с сервера.
+  * @param {boolean} immediate — писать без дебаунса (локальная правка, pagehide)
+  */
+  _persistSnapshot(immediate = false) {
+    if (this._persistTimer) { clearTimeout(this._persistTimer); this._persistTimer = null; }
+    const write = () => {
+      this._persistTimer = null;
+      try {
+        localStorage.setItem(this.STORAGE_KEY, JSON.stringify(this.state.config));
+      } catch (e) {
+        console.warn('[Store] Снимок для превью не сохранён:', e.message);
+      }
+    };
+    if (immediate) write();
+    else this._persistTimer = setTimeout(write, PERSIST_DEBOUNCE_MS);
+  }
+
   /* --------------------------------------------------------- конфиг: запись */
   /**
   * Полный снимок отличается от локальной правки наличием корневых служебных полей.
@@ -372,8 +403,8 @@ export class Store {
     const ops = this._pendingOps;
     this._pendingOps = {};
     const snapshot = this.state.config;
-    try { localStorage.setItem(this.STORAGE_KEY, JSON.stringify(snapshot)); }
-    catch (e) { /* приватный режим / переполнение — не критично */ }
+    // Превью должно увидеть правку сразу, а не после дебаунса.
+    this._persistSnapshot(true);
     if (countOps(ops) === 0) return;
     if (this.isServerOnline()) {
       const ok = this._send({ event: 'UPDATE_CONFIG', patch: ops, baseRev: this.state.configRev });
@@ -397,7 +428,7 @@ export class Store {
     console.warn('[Store] Нет связи с сервером — правка сохранена только локально');
   }
 
-  /** Полный авторитетный снимок с сервера / IPC / storage. Записи не порождает. */
+  /** Полный авторитетный снимок с сервера / IPC / storage. Записи в сервер не порождает. */
   syncFromRemote(snapshot, rev) {
     if (!isPlainObject(snapshot)) return;
     try {
@@ -410,6 +441,8 @@ export class Store {
       this._lastConfigJson = sig;
       this.state.config = merged;
       this.notify();
+      // Ключевой фикс: автономное превью читает конфиг только отсюда.
+      this._persistSnapshot();
     } catch (e) {
       console.error('[Store] syncFromRemote упал:', e);
     }
@@ -428,6 +461,7 @@ export class Store {
       this.state.configRev = nextRev || (this.state.configRev + 1);
       this._lastConfigJson = this._sig(merged);
       this.notify();
+      this._persistSnapshot();
       if (gap) {
         console.warn(`[Store] Разрыв ревизий: пришла ${nextRev}, локальная была ${this.state.configRev - 1}. Запрашиваю полный снимок.`);
         this._requestConfig();
@@ -451,6 +485,7 @@ export class Store {
       this.state.config = merged;
       this._lastConfigJson = sig;
       this.notify();
+      this._persistSnapshot();
     } catch (e) {
       console.error('[Store] _applyAck упал:', e);
     }

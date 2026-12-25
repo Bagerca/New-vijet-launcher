@@ -1,21 +1,20 @@
 // ФАЙЛ: widgets/panel/script.js
-/* ФАЙЛ: widgets/panel/script.js — v4 (устаревшие контролы скрыты)
+/* ФАЙЛ: widgets/panel/script.js — v5 (устаревшие контролы и кнопки скрыты)
 * МОБИЛЬНАЯ ПАНЕЛЬ МОДЕРАТОРА.
 *
-* НОВОЕ В v4: контролы из DEPRECATED_FIELDS (data/configContract.js) больше
-* не рисуются. Значение ключа остаётся в конфиге — сервер его нормализует,
-* данные не теряются, — но ручки, которая ничего не делает, в интерфейсе нет.
-* Первый такой ключ: chatHint у экранов сцен (заглушка в колодце чата удалена,
-* колодец унифицирован под общий widgets/shared/sceneChatWell.js).
+* НОВОЕ В v5: помимо DEPRECATED_FIELDS скрываются кнопки из DEPRECATED_ACTIONS.
+* Обратный отсчёт экрана начала удалён — кнопка «Тест: перезапустить таймер»
+* больше не показывается, а поля timerMinutes / doneText не рисуются.
+* Значения остаются в конфиге: сервер их нормализует, данные не теряются.
 *
-* СОХРАНЕНО ИЗ v3: hello (widget:'panel', source:'preview', proto:2),
+* СОХРАНЕНО: hello (widget:'panel', source:'preview', proto:2),
 * приём CONFIG_PATCH / CONFIG_ACK через applyOps, ревизии + ресинк при разрыве,
 * запись настроек ПАТЧЕМ одного ключа, режимы Live/Команды, карточка сцен,
 * добавление трека, тосты.
 */
 import { widgetsManifest } from '/data/widgetsManifest.js';
 import { isPlainObject, applyOps } from '/js/utils/configOps.js';
-import { deprecatedKeysFor } from '/data/configContract.js';
+import { deprecatedKeysFor, deprecatedActionsFor } from '/data/configContract.js';
 
 let ws = null;
 let helloTimer = null;
@@ -35,13 +34,17 @@ const toast = document.getElementById('toast');
 document.getElementById('btn-ws').addEventListener('click', (e) => setMode('ws', e.target));
 document.getElementById('btn-chat').addEventListener('click', (e) => setMode('chat', e.target));
 
-/** Контролы виджета без выведенных из эксплуатации ключей. */
+/** Контролы виджета без выведенных из эксплуатации ключей и действий. */
 const controlsCache = new Map();
 function visibleControls(widget) {
 const id = String(widget.id || '').toLowerCase();
 if (controlsCache.has(id)) return controlsCache.get(id);
-const dead = new Set(deprecatedKeysFor(id));
-const list = widget.controls.filter(c => c.type === 'button' || !dead.has(c.key));
+const deadKeys = new Set(deprecatedKeysFor(id));
+const deadActions = new Set(deprecatedActionsFor(id));
+const list = widget.controls.filter(c => {
+if (c.type === 'button') return !deadActions.has(String(c.action || ''));
+return !deadKeys.has(c.key);
+});
 controlsCache.set(id, list);
 return list;
 }

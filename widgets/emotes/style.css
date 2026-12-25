@@ -1,71 +1,113 @@
-/* ФАЙЛ: widgets/emotes/style.css — v2 (глобальные тюнинг-переменные: glow, sway; визуал пака сохранён) */
-:root {
-  --em-glow: 0.6;
-  --em-sway: 0.6;
+/* ФАЙЛ: widgets/emotes/style.css — v4 (режимы bubble/fountain/vortex/snake/blackhole)
+*
+* Общая грамматика: wrap (траектория) > [body/orbit/arm] > img (масштаб+фильтры).
+* Все анимации — transform/opacity (композитор), без per-frame JS.
+* Глубина (параллакс) задаётся инлайном: --*-scale / --*-blur / z-index / --*-op.
+* Вспышки/капли — общий .emote-pop с гравитацией --g (пузырь/шлепок/жерло/ядро).
+*/
+:root { --em-glow: 0.6; --em-sway: 0.6; }
+body { margin: 0; padding: 0; width: 100vw; height: 100vh; overflow: hidden; background-color: transparent; }
+#emotes-container { position: absolute; top: 0; left: 0; right: 0; bottom: 0; width: 100%; height: 100%; pointer-events: none; z-index: 80; overflow: hidden; }
+
+/* ================= ОБЩИЙ ГЕНЕРАТОР ВСПЫШЕК/КАПЕЛЬ ================= */
+.emote-pop { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: scale(var(--e-scale, 1)); pointer-events: none; }
+.emote-pop-flash { position: absolute; left: 0; top: 0; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,0.95) 0%, rgba(159,232,255,0.5) 35%, rgba(255,201,228,0.25) 60%, transparent 75%); opacity: 0; will-change: transform, opacity; animation: popFlash 0.22s ease-out forwards; }
+@keyframes popFlash { 0% { opacity: 0.9; transform: scale(0.4); } 100% { opacity: 0; transform: scale(1.5); } }
+.emote-pop-ring { position: absolute; left: 0; top: 0; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.9); box-shadow: 0 0 14px rgba(159,232,255,0.55), inset 0 0 10px rgba(255,201,228,0.4); opacity: 0; will-change: transform, opacity; animation: popRing 0.5s cubic-bezier(0.2,0.7,0.3,1) forwards; }
+@keyframes popRing { 0% { opacity: 0.95; transform: scale(0.5); } 100% { opacity: 0; transform: scale(2.1); } }
+.emote-pop-drop { position: absolute; left: 0; top: 0; width: var(--ds); height: var(--ds); margin: calc(var(--ds) / -2) 0 0 calc(var(--ds) / -2); border-radius: 50%; background: var(--dc); box-shadow: 0 0 6px var(--dc); opacity: 0; will-change: transform, opacity; animation: popDrop 0.55s cubic-bezier(0.15,0.6,0.4,1) var(--dd) forwards; }
+@keyframes popDrop {
+  0% { opacity: 1; transform: translate(0,0) scale(1); }
+  55% { opacity: 0.95; transform: translate(var(--dx), var(--dy)) scale(0.85); }
+  100% { opacity: 0; transform: translate(calc(var(--dx) * 1.12), calc(var(--dy) + var(--g, 22px))) scale(0.25); }
 }
-body {
-  margin: 0; padding: 0;
-  width: 100vw; height: 100vh;
-  overflow: hidden;
-  background-color: transparent;
+/* Хосты вспышек на уровне контейнера. */
+.emote-nozzle { position: absolute; left: 50%; bottom: 0; width: 0; height: 0; pointer-events: none; }
+.emote-core { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.emote-core-disc { position: absolute; left: 0; top: 0; width: 90px; height: 90px; margin: -45px 0 0 -45px; border-radius: 50%; background: radial-gradient(circle, #000 0%, #05060a 45%, rgba(5,6,10,0) 72%); box-shadow: 0 0 40px rgba(159,232,255,0.35), inset 0 0 24px rgba(201,162,255,0.4); opacity: 0; will-change: transform, opacity; animation: corePulse var(--core-dur, 4s) ease-in-out forwards; }
+@keyframes corePulse { 0% { opacity: 0; transform: scale(0.2) rotate(0deg); } 18% { opacity: 1; transform: scale(1) rotate(60deg); } 80% { opacity: 1; transform: scale(1.15) rotate(240deg); } 100% { opacity: 0; transform: scale(0.1) rotate(360deg); } }
+
+/* ================= РЕЖИМ: ПУЗЫРИ ================= */
+.emote-bubble { position: absolute; bottom: -100px; opacity: 0; will-change: transform, opacity; animation: floatUp var(--e-dur) linear forwards; }
+.emote-bubble-body { display: block; position: relative; will-change: transform; animation: sway 4s ease-in-out infinite alternate; }
+.emote-bubble img { display: block; height: 40px; filter: blur(var(--e-blur)) drop-shadow(0 5px 15px rgba(0,0,0,0.2)) drop-shadow(0 0 calc(14px * var(--em-glow)) rgba(255,255,255,calc(0.4 * var(--em-glow)))); transform: scale(var(--e-scale)); transform-origin: center; }
+@keyframes floatUp { 0% { transform: translateY(50px); opacity: 0; } 5% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateY(-110vh); opacity: 0; } }
+@keyframes sway { 0% { transform: translateX(calc(-25px * var(--em-sway) * var(--e-dir))) rotate(calc(-15deg * var(--e-dir))); } 100% { transform: translateX(calc(25px * var(--em-sway) * var(--e-dir))) rotate(calc(15deg * var(--e-dir))); } }
+.emote-bubble.is-popping img { animation: emotePop 0.24s cubic-bezier(0.3,0.7,0.4,1) forwards; }
+@keyframes emotePop { 0% { transform: scale(var(--e-scale)); opacity: 1; } 45% { transform: scale(calc(var(--e-scale) * 1.16)); opacity: 1; } 100% { transform: scale(calc(var(--e-scale) * 1.42)); opacity: 0; } }
+
+/* ================= РЕЖИМ: ФОНТАН (глубина + приземление) ================= */
+.emote-fountain-x { position: absolute; bottom: -20px; opacity: 0; will-change: transform, opacity; animation: fountainX 3s linear forwards; }
+.emote-fountain-y { height: 45px; filter: blur(var(--f-blur, 0px)) drop-shadow(0 10px 20px rgba(0,0,0,0.3)) drop-shadow(0 0 calc(14px * var(--em-glow)) rgba(255,255,255,calc(0.4 * var(--em-glow)))); will-change: transform; transform-origin: center bottom; animation: fountainYBounce 3s forwards; }
+.emote-fountain-y.is-splat { animation-name: fountainYSplat; }
+.emote-fountain-y.is-roll { animation-name: fountainYRoll; }
+@keyframes fountainX { 0% { transform: translateX(0); opacity: 0; } 3% { opacity: var(--f-op, 1); } 85% { opacity: var(--f-op, 1); } 100% { transform: translateX(var(--f-x)); opacity: 0; } }
+/* Отскок: контакт → сплющивание → два затухающих подскока. */
+@keyframes fountainYBounce {
+  0% { transform: translateY(50px) scale(0.2) rotate(0deg); animation-timing-function: cubic-bezier(0.25,1,0.5,1); }
+  40% { transform: translateY(var(--f-y)) scale(var(--f-scale)) rotate(calc(var(--f-rot) * 0.4)); animation-timing-function: cubic-bezier(0.5,0,0.75,0); }
+  70% { transform: translateY(var(--f-floor)) scale(var(--f-scale)) rotate(calc(var(--f-rot) * 0.7)); animation-timing-function: ease-out; }
+  74% { transform: translateY(var(--f-floor)) scale(calc(var(--f-scale) * 1.25), calc(var(--f-scale) * 0.6)) rotate(calc(var(--f-rot) * 0.72)); animation-timing-function: ease-out; }
+  82% { transform: translateY(calc(var(--f-floor) - 70px)) scale(var(--f-scale)) rotate(calc(var(--f-rot) * 0.8)); animation-timing-function: ease-in; }
+  90% { transform: translateY(var(--f-floor)) scale(calc(var(--f-scale) * 1.15), calc(var(--f-scale) * 0.75)) rotate(calc(var(--f-rot) * 0.9)); animation-timing-function: ease-out; }
+  95% { transform: translateY(calc(var(--f-floor) - 24px)) scale(var(--f-scale)) rotate(calc(var(--f-rot) * 0.95)); animation-timing-function: ease-in; }
+  100% { transform: translateY(var(--f-floor)) scale(var(--f-scale)) rotate(var(--f-rot)); }
 }
-#emotes-container {
-  position: absolute;
-  top: 0; left: 0; right: 0; bottom: 0;
-  width: 100%; height: 100%;
-  pointer-events: none;
-  z-index: 80;
-  overflow: hidden;
+/* Шлепок: контакт → жёсткое сплющивание, капли выпускает JS в момент контакта. */
+@keyframes fountainYSplat {
+  0% { transform: translateY(50px) scale(0.2) rotate(0deg); animation-timing-function: cubic-bezier(0.25,1,0.5,1); }
+  40% { transform: translateY(var(--f-y)) scale(var(--f-scale)) rotate(calc(var(--f-rot) * 0.4)); animation-timing-function: cubic-bezier(0.5,0,0.75,0); }
+  75% { transform: translateY(var(--f-floor)) scale(var(--f-scale)) rotate(calc(var(--f-rot) * 0.7)); animation-timing-function: ease-out; }
+  80% { transform: translateY(var(--f-floor)) scale(calc(var(--f-scale) * 1.5), calc(var(--f-scale) * 0.25)) rotate(calc(var(--f-rot) * 0.75)); }
+  100% { transform: translateY(var(--f-floor)) scale(calc(var(--f-scale) * 1.6), calc(var(--f-scale) * 0.2)) rotate(var(--f-rot)); }
 }
-/* ================= РЕЖИМ А: ПУЗЫРИ (BUBBLE) ================= */
-.emote-bubble {
-  position: absolute;
-  bottom: -100px;
-  opacity: 0;
-  will-change: transform, opacity;
-  animation: floatUp var(--e-dur) linear forwards;
+/* Прокат: контакт → катится по полу, вращение продолжается. */
+@keyframes fountainYRoll {
+  0% { transform: translateY(50px) scale(0.2) rotate(0deg); animation-timing-function: cubic-bezier(0.25,1,0.5,1); }
+  40% { transform: translateY(var(--f-y)) scale(var(--f-scale)) rotate(calc(var(--f-rot) * 0.4)); animation-timing-function: cubic-bezier(0.5,0,0.75,0); }
+  75% { transform: translateY(var(--f-floor)) scale(var(--f-scale)) rotate(calc(var(--f-rot) * 0.7)); animation-timing-function: linear; }
+  100% { transform: translateY(var(--f-floor)) scale(var(--f-scale)) rotate(calc(var(--f-rot) * 1.4)); }
 }
-.emote-bubble img {
-  height: 40px;
-  filter: blur(var(--e-blur)) drop-shadow(0 5px 15px rgba(0,0,0,0.2)) drop-shadow(0 0 calc(14px * var(--em-glow)) rgba(255,255,255,calc(0.4 * var(--em-glow))));
-  transform: scale(var(--e-scale));
-  transform-origin: center;
-  will-change: transform;
-  animation: sway 4s ease-in-out infinite alternate;
+
+/* ================= РЕЖИМ: ВИХРЬ ================= */
+.emote-vortex { position: absolute; left: 50%; bottom: -40px; opacity: 0; will-change: transform, opacity; animation: vortexRise 5s cubic-bezier(0.4,0,0.7,1) forwards; }
+.vortex-orbit { display: block; will-change: transform; animation: vortexSpin 5s linear forwards; }
+.vortex-arm { display: block; will-change: transform; animation: vortexRadius 5s ease-in forwards; }
+.emote-vortex img { display: block; height: 42px; filter: blur(var(--v-blur, 0px)) drop-shadow(0 8px 18px rgba(0,0,0,0.3)) drop-shadow(0 0 calc(14px * var(--em-glow)) rgba(255,255,255,calc(0.4 * var(--em-glow)))); transform: scale(var(--v-scale)); transform-origin: center; will-change: transform; animation: vortexTumble 5s linear forwards; }
+@keyframes vortexRise { 0% { transform: translateY(0); opacity: 0; } 8% { opacity: var(--v-op, 1); } 85% { opacity: var(--v-op, 1); } 100% { transform: translateY(-115vh); opacity: 0; } }
+@keyframes vortexSpin { 0% { transform: rotate(0deg); } 100% { transform: rotate(calc(360deg * var(--v-turns, 2) * var(--v-dir, 1))); } }
+@keyframes vortexRadius { 0% { transform: translateX(var(--v-r0)); } 70% { transform: translateX(calc(var(--v-r0) * 0.2)); } 88% { transform: translateX(calc(var(--v-r0) * 0.25)); } 100% { transform: translateX(calc(var(--v-r0) * 1.5)); } }
+@keyframes vortexTumble { 0% { transform: scale(var(--v-scale)) rotate(0deg); } 100% { transform: scale(var(--v-scale)) rotate(calc(360deg * var(--v-dir, 1))); } }
+
+/* ================= РЕЖИМ: ЗМЕЙКА ================= */
+.emote-snake { position: absolute; left: 0; top: 0; opacity: 0; will-change: transform, opacity; animation: snakeMove 6s linear forwards; }
+.emote-snake img { display: block; height: 42px; filter: blur(var(--s-blur, 0px)) drop-shadow(0 8px 18px rgba(0,0,0,0.3)) drop-shadow(0 0 calc(14px * var(--em-glow)) rgba(255,255,255,calc(0.4 * var(--em-glow)))); transform: scale(var(--s-scale)); transform-origin: center; }
+@keyframes snakeMove { 0% { offset-distance: 0%; opacity: 0; } 6% { opacity: var(--s-op, 1); } 90% { opacity: var(--s-op, 1); } 100% { offset-distance: 100%; opacity: 0; } }
+/* Fallback без offset-path: горизонтальный пролёт по средней линии. */
+.emote-snake-fb { position: absolute; left: 0; top: var(--s-y, 50%); opacity: 0; will-change: transform, opacity; animation: snakeFb 6s linear forwards; }
+.emote-snake-fb img { display: block; height: 42px; filter: blur(var(--s-blur, 0px)) drop-shadow(0 8px 18px rgba(0,0,0,0.3)); transform: scale(var(--s-scale)); transform-origin: center; }
+@keyframes snakeFb { 0% { transform: translateX(-100px); opacity: 0; } 6% { opacity: var(--s-op, 1); } 90% { opacity: var(--s-op, 1); } 100% { transform: translateX(100vw); opacity: 0; } }
+
+/* ================= РЕЖИМ: ЧЁРНАЯ ДЫРА ================= */
+.emote-blackhole { position: absolute; opacity: 0; will-change: transform, opacity; animation: bhPull 4s cubic-bezier(0.5,0,0.8,0.5) forwards; }
+.emote-blackhole img { display: block; height: 42px; filter: blur(var(--bh-blur, 0px)) drop-shadow(0 8px 18px rgba(0,0,0,0.3)) drop-shadow(0 0 calc(14px * var(--em-glow)) rgba(255,255,255,calc(0.4 * var(--em-glow)))); transform-origin: center; }
+@keyframes bhPull {
+  0% { transform: translate(0,0) scale(var(--bh-scale)) rotate(0deg); opacity: 0; }
+  10% { opacity: var(--bh-op, 1); }
+  70% { transform: translate(calc(var(--bh-dx) * 0.7), calc(var(--bh-dy) * 0.7)) scale(calc(var(--bh-scale) * 0.7)) rotate(calc(var(--bh-rot) * 0.6)); opacity: var(--bh-op, 1); }
+  100% { transform: translate(var(--bh-dx), var(--bh-dy)) scale(0) rotate(var(--bh-rot)); opacity: 0; }
 }
-@keyframes floatUp {
-  0% { transform: translateY(50px); opacity: 0; }
-  5% { opacity: 1; }
-  85% { opacity: 1; }
-  100% { transform: translateY(-110vh); opacity: 0; }
-}
-@keyframes sway {
-  0% { transform: scale(var(--e-scale)) translateX(calc(-25px * var(--em-sway) * var(--e-dir))) rotate(calc(-15deg * var(--e-dir))); }
-  100% { transform: scale(var(--e-scale)) translateX(calc(25px * var(--em-sway) * var(--e-dir))) rotate(calc(15deg * var(--e-dir))); }
-}
-/* ================= РЕЖИМ Б: ФОНТАН (FOUNTAIN) ================= */
-.emote-fountain-x {
-  position: absolute;
-  bottom: -20px;
-  opacity: 0;
-  will-change: transform, opacity;
-  animation: fountainX 3s linear forwards;
-}
-.emote-fountain-y {
-  height: 45px;
-  filter: drop-shadow(0 10px 20px rgba(0,0,0,0.3)) drop-shadow(0 0 calc(14px * var(--em-glow)) rgba(255,255,255,calc(0.4 * var(--em-glow))));
-  will-change: transform;
-  transform-origin: center;
-  animation: fountainY 3s forwards;
-}
-@keyframes fountainX {
-  0% { transform: translateX(0); opacity: 0; }
-  3% { opacity: 1; }
-  85% { opacity: 1; }
-  100% { transform: translateX(var(--f-x)); opacity: 0; }
-}
-@keyframes fountainY {
-  0% { transform: translateY(50px) scale(0.2) rotate(0deg); animation-timing-function: cubic-bezier(0.25, 1, 0.5, 1); }
-  40% { transform: translateY(var(--f-y)) scale(var(--f-scale)) rotate(calc(var(--f-rot) * 0.4)); animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0); }
-  100% { transform: translateY(20vh) scale(calc(var(--f-scale) * 0.8)) rotate(var(--f-rot)); }
+
+/* ================= ДОСТУПНОСТЬ ================= */
+@keyframes emotePopCalm { from { opacity: 1; } to { opacity: 0; } }
+@keyframes popRingCalm { 0% { opacity: 0.7; } 100% { opacity: 0; } }
+@keyframes popFlashCalm { 0% { opacity: 0.6; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .emote-bubble-body { animation: none; }
+  .emote-bubble.is-popping img { animation: emotePopCalm 0.3s ease-out forwards; }
+  .emote-pop-ring { animation: popRingCalm 0.3s ease-out forwards; }
+  .emote-pop-flash { animation: popFlashCalm 0.3s ease-out forwards; }
+  .emote-pop-drop { animation: none; opacity: 0; }
+  .emote-vortex img { animation: none; transform: scale(var(--v-scale)); }
+  .emote-core-disc { animation: popFlashCalm 0.4s ease-out forwards; }
 }

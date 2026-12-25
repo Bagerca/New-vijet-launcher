@@ -1,9 +1,16 @@
-/* ФАЙЛ: widgets/shared/dashboardKit/index.js — v1 (точка входа kit + идемпотентная загрузка стилей) */
+// ФАЙЛ: widgets/shared/dashboardKit/index.js
+/* ФАЙЛ: widgets/shared/dashboardKit/index.js — v2 (точка входа kit + идемпотентная загрузка стилей)
+*
+* НОВОЕ В v2:
+*   Версия стилей поднята до v4 (фикс размера иконки в заголовке).
+*   loadOneCss сверяет href существующего <link>: при смене версии стиль
+*   перезагружается, а не остаётся закэшированным в <head> с прошлой версии.
+*/
 export { headerHtml, DashboardHeader } from './header.js';
 export { CommandsDialog } from './commands.js';
 export { stageHtml, DashboardStage } from './stage.js';
 
-const KIT_CSS = { id: 'dk-css', href: 'widgets/shared/dashboardKit/styles.css?v1' };
+const KIT_CSS = { id: 'dk-css', href: 'widgets/shared/dashboardKit/styles.css?v4' };
 const KIT_TIMEOUT = 3000;
 let kitPromise = null;
 
@@ -11,6 +18,14 @@ function loadOneCss({ id, href }) {
   return new Promise((resolve) => {
     const existing = document.getElementById(id);
     if (existing) {
+      // Версия стиля сменилась — перезагружаем тот же узел, иначе останется старый CSS.
+      if (existing.getAttribute('href') !== href) {
+        existing.dataset.loaded = '0';
+        existing.addEventListener('load', () => { existing.dataset.loaded = '1'; resolve(true); }, { once: true });
+        existing.addEventListener('error', () => resolve(false), { once: true });
+        existing.setAttribute('href', href);
+        return;
+      }
       if (existing.dataset.loaded === '1') { resolve(true); return; }
       existing.addEventListener('load', () => resolve(true), { once: true });
       existing.addEventListener('error', () => resolve(false), { once: true });
@@ -26,6 +41,7 @@ function loadOneCss({ id, href }) {
     document.head.appendChild(link);
   });
 }
+
 export function preloadKit() {
   if (kitPromise) return kitPromise;
   const t0 = performance.now();

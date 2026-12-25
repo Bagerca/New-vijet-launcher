@@ -1,4 +1,15 @@
-/* ФАЙЛ: widgets/chat/bubble.css — v4 (РЕЖИМ ШИРИНЫ: бабл по тексту / фиксированный + 7 СКИНОВ + ФОТО) */
+/* ФАЙЛ: widgets/chat/bubble.css — v6 (потолок высоты фото утроен: 280 → 840)
+*
+* ЧТО ИСПРАВЛЕНО ПРОТИВ v5:
+*   Страховочный потолок --chat-img-max поднят с 280px до 840px (в три раза).
+*   Портретный кадр теперь успевает раскрыться на всю свою пропорцию внутри
+*   бабла и не обрезается полосой сверху/снизу; бабл растёт под фотографию.
+*   Кроп по центру (object-fit: cover) остаётся только как аварийный режим
+*   для кадров, которые выше нового потолка.
+*
+* СОХРАНЕНО ИЗ v5: кадр занимает всю ширину контента (без боковых полос),
+* высота адаптивна под пропорцию кадра, скелетон загрузки и заглушка ошибки.
+*/
 .chat-block {
 position: relative;
 box-sizing: border-box;
@@ -78,7 +89,11 @@ display: inline-block; vertical-align: middle;
 height: calc(1.5em * var(--emote-scale, 1));
 margin: -0.15em 0.06em;
 }
-/* ================= ФОТО ИЗ ЧАТА ================= */
+/* ================= ФОТО ИЗ ЧАТА =================
+* Кадр всегда занимает всю ширину контента бабла: серых полос пустоты
+* по бокам нет. Высота растёт за фотографией (aspect-ratio кадра),
+* а --chat-img-max (840px) — страховочный потолок: только кадры выше него
+* кадрируются по центру (object-fit: cover), а не сжимаются с полосами. */
 .chat-media { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .chat-img-box {
 position: relative; margin: 0; width: 100%;
@@ -89,10 +104,12 @@ background: rgba(127, 127, 127, 0.14);
 border: 1px solid rgba(var(--u-rgb), 0.28);
 box-shadow: 0 4px 14px rgba(0, 0, 0, calc(0.12 * var(--chat-shadow, 0.6)));
 }
+/* Загруженное фото само задаёт высоту блока: никаких фиксированных полей. */
+.chat-img-box[data-state="ready"] { min-height: 0; background: transparent; }
 .chat-img {
 display: block; width: 100%; height: auto;
-max-height: var(--chat-img-max, 280px);
-object-fit: var(--chat-img-fit, contain);
+max-height: var(--chat-img-max, 840px);
+object-fit: cover;
 object-position: center center;
 opacity: 0; transform: scale(1.02);
 transition: opacity 0.35s ease, transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -177,7 +194,7 @@ width: fit-content;
 min-width: 220px;
 max-width: var(--chat-width, 500px);
 }
-/* Фото и лента «Минимал» всегда на полную ширину: картинкам нужен холст, логу — ровный разделитель */
+/* Фото и лента «Минимал» всегда на полную ширину: картинке нужен холст, логу — ровный разделитель */
 [data-width="fit"] .chat-block[data-media="on"],
 [data-width="fit"] .chat-block[data-skin="minimal"] {
 width: var(--chat-width, 500px);
@@ -323,3 +340,9 @@ backdrop-filter: blur(10px);
 @keyframes chatSlide { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes chatPop { 0% { opacity: 0; transform: scale(0.86); } 60% { opacity: 1; transform: scale(1.02); } 100% { opacity: 1; transform: scale(1); } }
 @keyframes chatOut { from { opacity: 1; transform: translateX(0) scale(1); } to { opacity: 0; transform: translateX(-16px) scale(0.94); filter: blur(4px); } }
+@media (prefers-reduced-motion: reduce) {
+.chat-img, .chat-img-host { transition: none !important; }
+.chat-img-skeleton { animation: none !important; }
+.chat-block.is-in, .chat-block.is-out { animation: none !important; }
+.chat-block.is-out { opacity: 0; }
+}

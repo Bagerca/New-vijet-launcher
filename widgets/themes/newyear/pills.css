@@ -1,0 +1,58 @@
+/* ФАЙЛ: widgets/themes/newyear/pills.css — v1
+ * СНЕЖНАЯ ШАПКА КАПСУЛ (таймер эфира и шкала цели).
+ *
+ * Позицию и размер задаёт pills.js инлайном из data/themes/newyear/decor.js:
+ * top = -base (линия шапки совпадает с верхней кромкой капсулы),
+ * left = -pad, width/height — холст шапки. Здесь только слои и движение.
+ *
+ * z-index: 1 — выше стекла капсулы, но ниже её контента (z2) и флага
+ * «ТЕСТ» шкалы (z3). Снег никогда не перекрывает цифры и подписи.
+ *
+ * Анимации только opacity/transform, ни одного JS-таймера.
+ * Сон неактивной сцены (widgets/shared/sleep.css) ставит их на паузу сам.
+ */
+.ny-pill-snow {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.ny-pill-snow svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* Языки и снежинки выходят за холст — обрезки быть не должно. */
+  overflow: visible;
+  filter: drop-shadow(0 2px 4px rgba(20, 60, 110, 0.22));
+}
+
+/* ---------------- иней: искры на гребне шапки ---------------- */
+.ny-pspark {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: nyPSpark var(--dur, 3.2s) ease-in-out var(--d, 0s) infinite;
+}
+@keyframes nyPSpark {
+  0%, 100% { opacity: 0; transform: scale(0.3) rotate(0deg); }
+  45%      { opacity: 1; transform: scale(1.1) rotate(45deg); }
+  70%      { opacity: 0.15; transform: scale(0.6) rotate(80deg); }
+}
+
+/* ---------------- снежинки мимо краёв капсулы ---------------- */
+.ny-pflake {
+  opacity: 0;
+  animation: nyPFall var(--dur, 7s) linear var(--d, 0s) infinite;
+}
+@keyframes nyPFall {
+  0%   { opacity: 0; transform: translate3d(0, 0, 0); }
+  15%  { opacity: 0.85; }
+  80%  { opacity: 0.45; }
+  100% { opacity: 0; transform: translate3d(var(--dx, 4px), var(--fall, 48px), 0); }
+}
+
+/* ---------------- доступность ---------------- */
+@media (prefers-reduced-motion: reduce) {
+  .ny-pspark { animation: none !important; opacity: 0.55; }
+  .ny-pflake { animation: none !important; opacity: 0; }
+}

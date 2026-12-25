@@ -1,22 +1,19 @@
 // ФАЙЛ: widgets/shared/sceneDashboard/template.js
-/* ФАЙЛ: widgets/shared/sceneDashboard/template.js — v2
+/* ФАЙЛ: widgets/shared/sceneDashboard/template.js — v3
 * ЧИСТАЯ РАЗМЕТКА ЭКРАНОВ СЦЕН. Возвращает HTML-строку, ничего не монтирует.
 *
-* ЧТО ИЗМЕНИЛОСЬ ПРОТИВ v1:
-*   Убрано поле «Подсказка внутри колодца» (chatHint): заглушки в колодце
-*   больше нет ни на одной сцене — тело пустое, поверх рисует виджет чата.
-*   Колодец стал общим (shared/sceneChatWell.js), у него остался только
-*   заголовок и тумблер видимости. Ключ chatHint живёт в конфиге как legacy.
+* ЧТО ИЗМЕНИЛОСЬ ПРОТИВ v2:
+*   Обратный отсчёт удалён с экрана начала. Из лаборатории убраны степпер
+*   минут, кнопки «Перезапустить» / «Пауза» и быстрые пресеты времени —
+*   осталась проверка входной анимации карточки, одинаковая для обоих
+*   экранов. Строка телеметрии «Осталось» заменена на «Бейдж статуса».
 *
-* SAFE_ZONES импортируется напрямую и читается В МОМЕНТ РЕНДЕРА:
-* это live-binding ESM, массив наполняется асинхронно из манифеста
-* раскладки. Снимать копию на старте модуля нельзя — направляющие
-* froze бы в состоянии «только внутренняя геометрия».
+* SAFE_ZONES читается В МОМЕНТ РЕНДЕРА: это live-binding ESM, массив
+* наполняется асинхронно из манифеста раскладки.
 */
 import { KINDS } from './constants.js';
 import {
-ic, esc, TEXT_MAX, LIMITS, PALETTES, SAFE_ZONES, TARGETS, QUICK_SECONDS,
-clampInt
+ic, esc, TEXT_MAX, LIMITS, PALETTES, SAFE_ZONES, TARGETS
 } from '../sceneScreens.js';
 
 function field(id, key, label, value, max, placeholder) {
@@ -42,8 +39,7 @@ ${field('sc-text1', 'text1', 'Строка 1 (акцент)', c.text1, TEXT_MAX.
 ${field('sc-text2', 'text2', 'Строка 2', c.text2, TEXT_MAX.line, 'Здравствуйте,')}
 ${field('sc-text3', 'text3', 'Строка 3', c.text3, TEXT_MAX.line, 'Добрый вечер')}
 ${field('sc-status', 'statusText', 'Бейдж статуса', c.statusText, TEXT_MAX.status, 'ОЖИДАНИЕ ТРАНСЛЯЦИИ')}
-${field('sc-footer', 'footerText', 'Подпись перед таймером', c.footerText, TEXT_MAX.footer, 'Заваривайте чаёк')}
-${field('sc-done', 'doneText', 'Текст по окончании отсчёта', c.doneText, TEXT_MAX.done, 'ПОГНАЛИ!')}`;
+${field('sc-footer', 'footerText', 'Подпись под приветствием', c.footerText, TEXT_MAX.footer, 'Заваривайте чаёк')}`;
 }
 return `
 ${area('sc-title', 'title', 'Главный текст (перенос строки разрешён)', c.title, TEXT_MAX.title, 3)}
@@ -56,46 +52,22 @@ ${field('sc-status', 'statusText', 'Бейдж статуса', c.statusText, TE
 </div>`;
 }
 
-function renderLab(kind, c) {
+/** Лаборатория одинакова для обоих экранов: адресат + проигрывание появления. */
+function renderLab(kind) {
 const targets = TARGETS.map(t => `
 <button class="sc-seg-btn ${t.id === 'all' ? 'is-active' : ''}" type="button" data-sc-act="target" data-arg="${t.id}" aria-pressed="${t.id === 'all'}" title="${esc(t.title)}">${esc(t.label)}</button>`).join('');
-if (kind === 'start') {
-const quick = QUICK_SECONDS.map(q => `
-<button class="sc-btn sc-btn-ghost sc-btn-sm" type="button" data-sc-act="quick" data-arg="${q.seconds}">${esc(q.label)}</button>`).join('');
-const minutes = clampInt(c.timerMinutes, LIMITS.timerMinutes[0], LIMITS.timerMinutes[1], 5);
+const title = kind === 'start' ? 'Лаборатория приветствия' : 'Лаборатория финала';
+const note = kind === 'start'
+? 'Проверка входной анимации карточки приветствия на выбранном адресате.'
+: 'Проверка входной анимации карточки финала на выбранном адресате.';
+const foot = kind === 'start'
+? 'Экран начала — фон сцены «Начало». Чат, плеер и шкала цели лежат поверх него.'
+: 'Финальный экран — фон сцены «Конец». Чат и плеер лежат поверх него.';
 return `
 <section class="sc-panel" id="sc-lab">
 <div class="sc-panel-head">
-<span class="sc-label">Лаборатория отсчёта</span>
-<span class="sc-note">Действия уходят по выбранному адресату. Оформление отсчёт не сбрасывает.</span>
-</div>
-<div class="sc-target">
-<span class="sc-slider-name">Куда слать действия</span>
-<div class="sc-seg" role="group" aria-label="Адресат действий">${targets}</div>
-</div>
-<div class="sc-stepper">
-<span class="sc-slider-name">Минут до старта</span>
-<div class="sc-stepper-box">
-<button class="sc-mini-btn" type="button" data-sc-act="min-minus" id="sc-min-minus" aria-label="Уменьшить минуты">${ic('minus')}</button>
-<span class="sc-stepper-val" id="sc-min-val">${minutes}</span>
-<button class="sc-mini-btn" type="button" data-sc-act="min-plus" id="sc-min-plus" aria-label="Увеличить минуты">${ic('plus')}</button>
-</div>
-<span class="sc-unit">мин</span>
-</div>
-<div class="sc-lab-actions">
-<button class="sc-btn sc-btn-primary sc-grow" type="button" data-sc-act="restart">${ic('sync')} Перезапустить</button>
-<button class="sc-btn sc-btn-ghost" type="button" data-sc-act="pause" id="sc-pause">${ic('pause')} Пауза</button>
-<button class="sc-btn sc-btn-ghost" type="button" data-sc-act="test">${ic('play')} Появление</button>
-</div>
-<div class="sc-quick">${quick}</div>
-<div class="sc-note" id="sc-lab-note">Отсчёт идёт независимо в превью и в OBS. «Перезапустить» синхронизирует оба.</div>
-</section>`;
-}
-return `
-<section class="sc-panel" id="sc-lab">
-<div class="sc-panel-head">
-<span class="sc-label">Лаборатория финала</span>
-<span class="sc-note">Проверка входной анимации карточки на выбранном адресате.</span>
+<span class="sc-label">${esc(title)}</span>
+<span class="sc-note">${esc(note)}</span>
 </div>
 <div class="sc-target">
 <span class="sc-slider-name">Куда слать действия</span>
@@ -104,7 +76,7 @@ return `
 <div class="sc-lab-actions">
 <button class="sc-btn sc-btn-primary sc-grow" type="button" data-sc-act="test">${ic('play')} Проиграть появление</button>
 </div>
-<div class="sc-note" id="sc-lab-note">Финальный экран — фон сцены «Конец». Чат и плеер лежат поверх него.</div>
+<div class="sc-note" id="sc-lab-note">${esc(foot)}</div>
 </section>`;
 }
 
@@ -189,12 +161,12 @@ ${field('sc-chat-title', 'chatTitle', 'Заголовок колодца чат�
 <input type="checkbox" id="sc-show-chat" data-sc-key="showChatPanel" ${c.showChatPanel ? 'checked' : ''}>
 <div class="sc-track"></div>
 </label>
-<div class="sc-note">Колодец одинаков на «Начале», «Конце» и «Общении»: заголовок и пустое тело. Сообщения рисует виджет чата поверх стекла — подсказки внутри больше нет.</div>
+<div class="sc-note">Колодец одинаков на «Начале», «Конце» и «Общении»: заголовок и пустое тело. Сообщения рисует виджет чата поверх стекла.</div>
 </section>
 <section class="sc-panel">
 <div class="sc-panel-head">
 <span class="sc-label">Палитра</span>
-<span class="sc-note">Акценты фона, заголовка и таймера.</span>
+<span class="sc-note">Акценты фона, заголовка и колодца чата.</span>
 </div>
 <div class="sc-color-row">
 <span>Акцент 1</span>
@@ -219,7 +191,7 @@ ${field('sc-chat-title', 'chatTitle', 'Заголовок колодца чат�
 </section>
 </div>
 <div class="sc-col">
-${renderLab(kind, c)}
+${renderLab(kind)}
 <section class="sc-panel">
 <div class="sc-panel-head">
 <span class="sc-label">Телеметрия</span>
@@ -227,7 +199,7 @@ ${renderLab(kind, c)}
 </div>
 <div class="sc-tel">
 <div class="sc-tel-row"><span class="sc-tel-name">Состояние</span><span class="sc-tel-val" id="sc-tel-status">—</span></div>
-<div class="sc-tel-row"><span class="sc-tel-name">${kind === 'start' ? 'Осталось' : 'Заголовок'}</span><span class="sc-tel-val is-accent" id="sc-tel-extra">—</span></div>
+<div class="sc-tel-row"><span class="sc-tel-name">${kind === 'start' ? 'Бейдж статуса' : 'Заголовок'}</span><span class="sc-tel-val is-accent" id="sc-tel-extra">—</span></div>
 <div class="sc-tel-row"><span class="sc-tel-name">Колодец чата</span><span class="sc-tel-val" id="sc-tel-chat">—</span></div>
 <div class="sc-tel-row"><span class="sc-tel-name">Источник</span><span class="sc-tel-val" id="sc-tel-source">—</span></div>
 <div class="sc-tel-row"><span class="sc-tel-name">Обновление</span><span class="sc-tel-val" id="sc-tel-updated">—</span></div>
@@ -238,7 +210,7 @@ ${renderLab(kind, c)}
 <ul class="sc-info-list">
 <li><b>Это оболочка сцены.</b> Экран лежит нулевым слоем: сверху него чат, плеер, шкала цели, а выше — алерты и смайлы.</li>
 <li><b>Направляющие.</b> Кнопка показывает границы слоёв OBS. Дашборд их не двигает — раскладку задаёт «Авто-настройка OBS».</li>
-<li><b>Безопасный текст.</b> Всё экранируется; перенос строки в главном тексте — единственный разрешённый HTML.</li>
+<li><b>Безопасный текст.</b> Всё экранируется; перенос строки в главном тексте финала — единственный разрешённый HTML.</li>
 <li><b>Диагностика в OBS.</b> <code>http://localhost:42069/${K.id}/index.html?debug=1</code> — индикатор жизни внизу слева.</li>
 </ul>
 </section>
