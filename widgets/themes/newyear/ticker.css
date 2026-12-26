@@ -1,0 +1,247 @@
+/* ФАЙЛ: widgets/themes/newyear/ticker.css — v1
+ * НОВОГОДНЯЯ «ПРАЗДНИЧНАЯ ЛЕНТА» БЕГУЩЕЙ СТРОКИ.
+ *
+ * Всё на псевдоэлементах: script.js переписывает #ticker-text.innerHTML
+ * на каждой новости, поэтому вставленные узлы умирали бы. Каскад
+ * перерисовывает декор сам, а container.classList (hidden/visible/
+ * is-leaving) продолжает работать без изменений.
+ *
+ * РАСПРЕДЕЛЕНИЕ СЛОЁВ (dentro stacking context строки, z-index: 50):
+ *   ::before строки        — снежный нанос + колпак   z6
+ *   ::after  строки        — снежинки мимо краёв      z7
+ *   #ticker-badge (z5)     — тонировка, золотой разделитель
+ *   #ticker-badge::after   — хвойный уголок с шарами  (в контексте бейджа)
+ *   .t-dot::after          — золотое кольцо сигнала
+ *   .t-highlight::after    — искра на теге новости
+ *
+ * ТЕКСТ НЕ ПЕРЕКРЫВАЕТСЯ: нанос заходит на стекло всего на 5px (текст
+ * идёт по центру), уголок свисает ПОД бейджем ниже строки текста,
+ * снежинки — снаружи краёв. Колпак нарисован внутри холста наноса,
+ * поэтому он выше снега и не спорит со стекингом бейджа.
+ *
+ * ВАЖНО: tickerFlyIn заканчивается fill-forwards со своим box-shadow.
+ * Без nyTickerFlyIn праздничное свечение было бы перекрыто финальным
+ * кадром штатной анимации — поэтому вход переопределён в скоупе темы
+ * с теми же трансформами и таймингами.
+ */
+
+/* ================= ПАЛИТРА И ГЕОМЕТРИЯ ================= */
+#ticker-container.ny-ticker {
+  --ny-tk-ivory: #fffaf3;
+  --ny-tk-pearl: #fdf2e6;
+  --ny-tk-champagne: #f7e6cd;
+  --ny-tk-ink: #2a1a12;
+  --ny-tk-badge-ink: rgba(42, 26, 18, 0.72);
+  --ny-tk-badge-tint: rgba(21, 154, 78, 0.07);
+  --ny-tk-pine-glow: rgba(21, 154, 78, 0.13);
+  --ny-tk-red-glow: rgba(224, 36, 60, 0.13);
+  --ny-tk-gold: #d4a017;
+  --ny-tk-gold-hi: #ffdf8a;
+  --ny-tk-gold-line: rgba(196, 146, 26, 0.50);
+  --ny-tk-gold-soft: rgba(255, 215, 110, 0.32);
+  --ny-tk-tag-a: #d21f36;
+  --ny-tk-tag-b: #a8172c;
+  --ny-tk-tag-ink: #ffffff;
+  --ny-tk-tag-line: rgba(255, 215, 110, 0.55);
+  --ny-tk-sprig-w: 40px;
+  --ny-tk-sprig-h: 44px;
+  --ny-tk-sprig-left: 6px;
+  --ny-tk-sprig-drop: 26px;
+  --ny-tk-sprig-dur: 6.4s;
+  --ny-tk-ring-dur: 2.6s;
+  --ny-tk-star: 7px;
+  --ny-tk-star-dur: 2.9s;
+  --ny-tk-flake-dur: 9s;
+  --ny-tk-flake-fall: 78px;
+  --ny-tk-snow-top: -18px;
+  --ny-tk-snow-left: -10px;
+}
+
+/* ================= СТЕКЛО ЛЕНТЫ ================= */
+#ticker-container.ny-ticker {
+  background:
+    radial-gradient(120% 180% at 4% 0%, rgba(255, 255, 255, 0.95) 0%, transparent 52%),
+    radial-gradient(60% 200% at 0% 110%, var(--ny-tk-pine-glow) 0%, transparent 62%),
+    radial-gradient(60% 200% at 100% 110%, var(--ny-tk-red-glow) 0%, transparent 62%),
+    linear-gradient(168deg, var(--ny-tk-ivory) 0%, var(--ny-tk-pearl) 58%, var(--ny-tk-champagne) 100%);
+  border: 1px solid var(--ny-tk-gold-line);
+  box-shadow:
+    0 15px 30px rgba(48, 18, 10, 0.14),
+    0 5px 15px var(--ny-tk-red-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+}
+
+/* Вход строки: те же трансформы и тайминги, но праздничная тень.
+   Без этого fill-forwards штатного tickerFlyIn перекрывал бы свечение. */
+#ticker-container.ny-ticker.visible { animation-name: nyTickerFlyIn; }
+@keyframes nyTickerFlyIn {
+  0% {
+    opacity: 0;
+    transform: perspective(800px) rotateX(45deg) scale(0.85);
+    filter: blur(10px);
+    box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+  }
+  50% {
+    opacity: 1;
+    transform: perspective(800px) rotateX(-5deg) scale(1.02);
+    filter: blur(0px);
+    box-shadow:
+      0 25px 40px rgba(48, 18, 10, 0.16),
+      0 10px 20px var(--ny-tk-red-glow);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(800px) rotateX(0deg) scale(1);
+    box-shadow:
+      0 15px 30px rgba(48, 18, 10, 0.14),
+      0 5px 15px var(--ny-tk-red-glow),
+      inset 0 1px 0 rgba(255, 255, 255, 0.98),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+  }
+}
+
+/* ================= БЕЙДЖ: ХВОЙНАЯ ТОНировКА + ЗОЛОТО ================= */
+#ticker-container.ny-ticker #ticker-badge {
+  background: var(--ny-tk-badge-tint);
+  border-right: 1px solid var(--ny-tk-gold-line);
+  box-shadow: 5px 0 15px rgba(60, 30, 10, 0.06);
+}
+#ticker-container.ny-ticker #ticker-badge-text {
+  color: var(--ny-tk-badge-ink);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+/* Сигнальная точка остаётся цвета новости (инлайн из script.js).
+   Тема добавляет вокруг неё золотое кольцо — оправа, не подмена смысла. */
+#ticker-container.ny-ticker .t-dot { position: relative; }
+#ticker-container.ny-ticker .t-dot::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1px solid var(--ny-tk-gold);
+  box-shadow: 0 0 7px var(--ny-tk-gold-soft);
+  pointer-events: none;
+  animation: nyTkRing var(--ny-tk-ring-dur) ease-in-out infinite;
+}
+@keyframes nyTkRing {
+  0%, 100% { opacity: 0.35; transform: scale(0.9); }
+  50%      { opacity: 0.95; transform: scale(1.12); }
+}
+
+/* ================= ТЕКСТ ЛЕНТЫ ================= */
+#ticker-container.ny-ticker #ticker-text {
+  color: var(--ny-tk-ink);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+/* Тег новости — красный подарок с золотой кромкой.
+   Белый текст на #d21f36 ≈ 4.9:1, на #a8172c ≈ 6.6:1. */
+#ticker-container.ny-ticker .t-highlight {
+  position: relative;
+  color: var(--ny-tk-tag-ink);
+  background: linear-gradient(135deg, var(--ny-tk-tag-a) 0%, var(--ny-tk-tag-b) 100%);
+  border: 1px solid var(--ny-tk-tag-line);
+  box-shadow:
+    0 2px 8px rgba(168, 23, 44, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  text-shadow: 0 1px 1px rgba(90, 10, 20, 0.45);
+}
+/* Искра живёт в зазоре margin-right тега — следующий текст не задевает. */
+#ticker-container.ny-ticker .t-highlight::after {
+  content: '';
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  width: var(--ny-tk-star);
+  height: var(--ny-tk-star);
+  pointer-events: none;
+  background: linear-gradient(135deg, #ffffff 0%, var(--ny-tk-gold-hi) 45%, var(--ny-tk-gold) 100%);
+  clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%);
+  filter: drop-shadow(0 0 3px var(--ny-tk-gold-soft));
+  animation: nyTkStar var(--ny-tk-star-dur) ease-in-out infinite;
+}
+@keyframes nyTkStar {
+  0%, 100% { opacity: 0.2; transform: scale(0.5) rotate(0deg); }
+  45%      { opacity: 1;   transform: scale(1.1) rotate(45deg); }
+  70%      { opacity: 0.4; transform: scale(0.7) rotate(80deg); }
+}
+
+/* ================= СНЕЖНЫЙ НАНОС + КОЛПАК =================
+ * Холст ровно в пикселях сгенерированного SVG — масштаб 1:1.
+ * Ширина пересобирается ResizeObserver'ом, в том числе при первом
+ * появлении строки (до этого контейнер display:none). */
+#ticker-container.ny-ticker::before {
+  content: '';
+  position: absolute;
+  left: var(--ny-tk-snow-left);
+  top: var(--ny-tk-snow-top);
+  width: var(--ny-tk-snow-w, 820px);
+  height: var(--ny-tk-snow-h, 47px);
+  z-index: 6;
+  pointer-events: none;
+  background-image: var(--ny-tk-snow-img);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  filter: drop-shadow(0 3px 5px rgba(24, 60, 100, 0.20));
+}
+
+/* ================= СНЕЖИНКИ МИМО КРАЁВ ================= */
+#ticker-container.ny-ticker::after {
+  content: '';
+  position: absolute;
+  left: -16px;
+  right: -16px;
+  top: -26px;
+  height: 100px;
+  z-index: 7;
+  pointer-events: none;
+  opacity: 0;
+  background-image:
+    radial-gradient(circle 2px at 3px 6px, #ffffff 98%, transparent 100%),
+    radial-gradient(circle 1.4px at 10px 22px, #ffffff 98%, transparent 100%),
+    radial-gradient(circle 1.7px at calc(100% - 5px) 14px, #ffffff 98%, transparent 100%);
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 0 3px rgba(180, 210, 255, 0.85));
+  animation: nyTkFlake var(--ny-tk-flake-dur) linear infinite;
+}
+@keyframes nyTkFlake {
+  0%   { opacity: 0;   transform: translate3d(0, 0, 0); }
+  14%  { opacity: 0.9; }
+  76%  { opacity: 0.5; }
+  100% { opacity: 0;   transform: translate3d(-5px, var(--ny-tk-flake-fall), 0); }
+}
+
+/* ================= ХВОЙНЫЙ УГОЛОК С ШАРАМИ =================
+ * Свисает под бейджем: веточка над нижней кромкой стекла,
+ * шары ниже строки. Текста новости и подписи бейджа не задевает. */
+#ticker-container.ny-ticker #ticker-badge::after {
+  content: '';
+  position: absolute;
+  left: var(--ny-tk-sprig-left);
+  bottom: calc(var(--ny-tk-sprig-drop) * -1);
+  width: var(--ny-tk-sprig-w);
+  height: var(--ny-tk-sprig-h);
+  pointer-events: none;
+  background-image: var(--ny-tk-sprig-img);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  transform-origin: 10% 8%;
+  filter: drop-shadow(0 3px 5px rgba(60, 30, 10, 0.26));
+  animation: nyTkSprig var(--ny-tk-sprig-dur) ease-in-out infinite alternate;
+}
+@keyframes nyTkSprig {
+  from { transform: rotate(-2.4deg); }
+  to   { transform: rotate(2.4deg); }
+}
+
+/* ================= ДОСТУПНОСТЬ ================= */
+@media (prefers-reduced-motion: reduce) {
+  #ticker-container.ny-ticker .t-dot::after,
+  #ticker-container.ny-ticker .t-highlight::after,
+  #ticker-container.ny-ticker #ticker-badge::after { animation: none !important; }
+  #ticker-container.ny-ticker .t-dot::after { opacity: 0.8; transform: scale(1); }
+  #ticker-container.ny-ticker .t-highlight::after { opacity: 0.7; transform: scale(0.9); }
+  #ticker-container.ny-ticker::after { animation: none !important; opacity: 0; }
+}

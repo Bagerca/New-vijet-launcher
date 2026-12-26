@@ -232,11 +232,11 @@
     }
   },
   "version": 2,
-  "rev": 177,
+  "rev": 179,
   "scenePackRepo": "",
   "theme": {
     "id": "newyear",
-    "appliedAt": 1798234941564,
+    "appliedAt": 1798282276616,
     "backup": {
       "widgets": {
         "frame": {

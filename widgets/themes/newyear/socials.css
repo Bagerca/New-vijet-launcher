@@ -1,0 +1,249 @@
+/* ФАЙЛ: widgets/themes/newyear/socials.css — v2
+ * НОВОГОДНЯЯ «ПОДАРОЧНАЯ КАПСУЛА» РОТАТОРА СОЦСЕТЕЙ.
+ *
+ * ЧТО ИСПРАВЛЕНО ПРОТИВ v1 — «КРИВОВАТО»:
+ *   1. СНЕГ. Был ряд отдельных кругов на тонкой полосе — читался как
+ *      гусеница над капсулой. Теперь это один SVG-контур: непрерывная
+ *      волнистая вершина, обход скруглённых углов, короткие языки по краям,
+ *      холодная тень со сдвигом и вертикальный градиент объёма. Холст
+ *      строится в фактическую ширину капсулы, поэтому бугорки не тянутся.
+ *   2. ШАРЫ. Были радиальные градиенты внутри коробки — обрезались её
+ *      краями и выглядели прямоугольными ярлыками. Теперь SVG: шнур,
+ *      золотой колпачок, стеклянный шар с бликом и хвойная веточка.
+ *   3. КОЛПАК. Был clip-path-треугольник без формы. Теперь гнущийся конус,
+ *      пушистый отворот и помпон, посаженные на медальон.
+ *   4. КОЛЬЦО. Было толстой жёлтой рамкой-квадратом. Теперь тонкий
+ *      золотой ореол с мягким свечением и медленным дыханием.
+ *
+ * РАЗМЕЩЕНИЕ (внутри stacking context капсулы, z-index: 45):
+ *   ::before капсулы            — снежный нанос            z6
+ *   ::after  капсулы            — снежинки мимо краёв      z7
+ *   .social-icon-wrapper::before — золотое кольцо          z1
+ *   .social-icon-wrapper::after  — колпак Санты            z8
+ *   .social-info::before         — хвойный уголок с шарами z5
+ *   .social-badge::after         — искра у названия        z9
+ *
+ * ТЕКСТ НЕ ПЕРЕКРЫВАЕТСЯ: нанос заходит на капсулу всего на 5px (контент
+ * начинается ниже), уголок живёт в правом поле (padding-right 24px) и
+ * свисает под капсулу, снежинки — снаружи её краёв.
+ *
+ * Движение только transform/opacity; сон неактивной сцены
+ * (widgets/shared/sleep.css) ставит его на паузу сам.
+ */
+
+/* ================= ПАЛИТРА И ГЕОМЕТРИЯ ================= */
+#social-rotator.ny-socials {
+  --ny-soc-ivory: #fffaf3;
+  --ny-soc-pearl: #fdf2e6;
+  --ny-soc-champagne: #f7e6cd;
+  --ny-soc-ink: #2a1a12;
+  --ny-soc-pine-glow: rgba(21, 154, 78, 0.14);
+  --ny-soc-red-glow: rgba(224, 36, 60, 0.13);
+  --ny-soc-gold: #d4a017;
+  --ny-soc-gold-hi: #ffdf8a;
+  --ny-soc-gold-line: rgba(196, 146, 26, 0.50);
+  --ny-soc-gold-soft: rgba(255, 215, 110, 0.32);
+  --ny-soc-snow-shade: #b9cee4;
+  --ny-soc-hat-w: 38px;
+  --ny-soc-hat-h: 30px;
+  --ny-soc-hat-top: -22px;
+  --ny-soc-hat-left: -5px;
+  --ny-soc-hat-tilt: -10deg;
+  --ny-soc-hat-dur: 5.4s;
+  --ny-soc-sprig-w: 44px;
+  --ny-soc-sprig-h: 50px;
+  --ny-soc-sprig-off: 3px;
+  --ny-soc-sprig-drop: 26px;
+  --ny-soc-sprig-dur: 6.2s;
+  --ny-soc-ring-dur: 3.6s;
+  --ny-soc-star: 10px;
+  --ny-soc-star-dur: 2.8s;
+  --ny-soc-flake-dur: 8.5s;
+  --ny-soc-flake-fall: 72px;
+  --ny-soc-snow-left: -10px;
+  --ny-soc-snow-top: -20px;
+}
+
+/* ================= СТЕКЛО КАПСУЛЫ =================
+ * Тёплая слоновая кость большими полями, хвойный подсвет справа снизу,
+ * красный слева. Внешнее свечение смешивает праздник с цветом платформы
+ * (--social-glow ставит виджет инлайном) — оправа узнаётся по соцсети. */
+#social-rotator.ny-socials {
+  background:
+    radial-gradient(120% 150% at 6% 0%, rgba(255, 255, 255, 0.95) 0%, transparent 55%),
+    radial-gradient(80% 130% at 100% 115%, var(--ny-soc-pine-glow) 0%, transparent 60%),
+    radial-gradient(70% 130% at 0% 110%, var(--ny-soc-red-glow) 0%, transparent 58%),
+    linear-gradient(168deg, var(--ny-soc-ivory) 0%, var(--ny-soc-pearl) 58%, var(--ny-soc-champagne) 100%);
+  border: 1px solid var(--ny-soc-gold-line);
+  box-shadow:
+    0 14px 30px rgba(48, 18, 10, 0.16),
+    0 6px 16px var(--social-glow, rgba(255, 200, 87, 0.20)),
+    0 0 26px var(--ny-soc-red-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+}
+
+/* Ссылка теплее и темнее: на ivory контраст ≈ 12:1. */
+#social-rotator.ny-socials .social-handle {
+  position: relative;
+  color: var(--ny-soc-ink);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* Название платформы сохраняет фирменный оттенок (инлайн из networks.js),
+   но чуть темнее: 10px кегль на светлом стекле читается уверенно. */
+#social-rotator.ny-socials .social-badge { position: relative; }
+#social-rotator.ny-socials .social-badge span {
+  filter: saturate(1.05) brightness(0.84);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+#social-rotator.ny-socials .social-info { position: relative; }
+
+/* ================= СНЕЖНЫЙ НАНОС =================
+ * Холст ровно в пикселях сгенерированного SVG — масштаб 1:1, без искажений.
+ * Ширина пересобирается ResizeObserver'ом при смене длины ссылки. */
+#social-rotator.ny-socials::before {
+  content: '';
+  position: absolute;
+  left: var(--ny-soc-snow-left);
+  top: var(--ny-soc-snow-top);
+  width: var(--ny-soc-snow-w, 240px);
+  height: var(--ny-soc-snow-h, 38px);
+  z-index: 6;
+  pointer-events: none;
+  background-image: var(--ny-soc-snow-img);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  filter: drop-shadow(0 3px 5px rgba(24, 60, 100, 0.20));
+}
+
+/* ================= СНЕЖИНКИ МИМО КРАЁВ =================
+ * Три точки живут только в вылетах холста — над текстом не пролетают. */
+#social-rotator.ny-socials::after {
+  content: '';
+  position: absolute;
+  left: -16px;
+  right: -16px;
+  top: -28px;
+  height: 96px;
+  z-index: 7;
+  pointer-events: none;
+  opacity: 0;
+  background-image:
+    radial-gradient(circle 2px at 3px 5px, #ffffff 98%, transparent 100%),
+    radial-gradient(circle 1.4px at 10px 20px, #ffffff 98%, transparent 100%),
+    radial-gradient(circle 1.7px at calc(100% - 5px) 12px, #ffffff 98%, transparent 100%);
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 0 3px rgba(180, 210, 255, 0.85));
+  animation: nySocFlake var(--ny-soc-flake-dur) linear infinite;
+}
+@keyframes nySocFlake {
+  0%   { opacity: 0;   transform: translate3d(0, 0, 0); }
+  14%  { opacity: 0.9; }
+  76%  { opacity: 0.5; }
+  100% { opacity: 0;   transform: translate3d(-5px, var(--ny-soc-flake-fall), 0); }
+}
+
+/* ================= МЕДАЛЬОН: ЗОЛОТОЕ КОЛЬЦО =================
+ * Фон и рамку медальона виджет красит инлайном в цвет платформы —
+ * не трогаем. Кольцо тонкое, живёт снаружи и медленно дышит. */
+#social-rotator.ny-socials .social-icon-wrapper::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  z-index: 1;
+  border-radius: 18px;
+  border: 1.5px solid var(--ny-soc-gold-line);
+  box-shadow:
+    0 0 12px var(--ny-soc-gold-soft),
+    inset 0 0 10px rgba(255, 255, 255, 0.55);
+  pointer-events: none;
+  animation: nySocRing var(--ny-soc-ring-dur) ease-in-out infinite;
+}
+@keyframes nySocRing {
+  0%, 100% { opacity: 0.55; transform: scale(0.99); }
+  50%      { opacity: 0.95; transform: scale(1.02); }
+}
+
+/* ================= КОЛПАК САНТЫ =================
+ * Отворот посажен на верхнюю кромку медальона, конус выглядывает
+ * из-под снежного наноса: красное на белом читается сразу. */
+#social-rotator.ny-socials .social-icon-wrapper::after {
+  content: '';
+  position: absolute;
+  top: var(--ny-soc-hat-top);
+  left: var(--ny-soc-hat-left);
+  z-index: 8;
+  width: var(--ny-soc-hat-w);
+  height: var(--ny-soc-hat-h);
+  pointer-events: none;
+  background-image: var(--ny-soc-hat-img);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  transform-origin: 26% 88%;
+  transform: rotate(var(--ny-soc-hat-tilt));
+  filter: drop-shadow(0 2px 3px rgba(80, 20, 20, 0.26));
+  animation: nySocHat var(--ny-soc-hat-dur) ease-in-out infinite alternate;
+}
+@keyframes nySocHat {
+  from { transform: rotate(calc(var(--ny-soc-hat-tilt) - 2.5deg)); }
+  to   { transform: rotate(calc(var(--ny-soc-hat-tilt) + 2.5deg)); }
+}
+
+/* ================= ХВОЙНЫЙ УГОЛОК С ШАРАМИ =================
+ * Прижат к правому краю текста (left:100%) и свисает под капсулу:
+ * длинная ссылка не наезжает на декор ни при какой ширине. */
+#social-rotator.ny-socials .social-info::before {
+  content: '';
+  position: absolute;
+  left: 100%;
+  margin-left: var(--ny-soc-sprig-off);
+  bottom: calc(var(--ny-soc-sprig-drop) * -1);
+  z-index: 5;
+  width: var(--ny-soc-sprig-w);
+  height: var(--ny-soc-sprig-h);
+  pointer-events: none;
+  background-image: var(--ny-soc-sprig-img);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  transform-origin: 8% 10%;
+  filter: drop-shadow(0 3px 5px rgba(60, 30, 10, 0.26));
+  animation: nySocSprig var(--ny-soc-sprig-dur) ease-in-out infinite alternate;
+}
+@keyframes nySocSprig {
+  from { transform: rotate(-2.2deg); }
+  to   { transform: rotate(2.2deg); }
+}
+
+/* ================= ИСКРА У НАЗВАНИЯ ПЛАТФОРМЫ ================= */
+#social-rotator.ny-socials .social-badge::after {
+  content: '';
+  position: absolute;
+  right: -14px;
+  top: 50%;
+  z-index: 9;
+  width: var(--ny-soc-star);
+  height: var(--ny-soc-star);
+  margin-top: calc(var(--ny-soc-star) / -2);
+  pointer-events: none;
+  background: linear-gradient(135deg, #ffffff 0%, var(--ny-soc-gold-hi) 45%, var(--ny-soc-gold) 100%);
+  clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%);
+  filter: drop-shadow(0 0 4px var(--ny-soc-gold-soft));
+  animation: nySocStar var(--ny-soc-star-dur) ease-in-out infinite;
+}
+@keyframes nySocStar {
+  0%, 100% { opacity: 0.25; transform: scale(0.55) rotate(0deg); }
+  45%      { opacity: 1;    transform: scale(1.1) rotate(45deg); }
+  70%      { opacity: 0.4;  transform: scale(0.7) rotate(80deg); }
+}
+
+/* ================= ДОСТУПНОСТЬ ================= */
+@media (prefers-reduced-motion: reduce) {
+  #social-rotator.ny-socials .social-icon-wrapper::before,
+  #social-rotator.ny-socials .social-icon-wrapper::after,
+  #social-rotator.ny-socials .social-info::before,
+  #social-rotator.ny-socials .social-badge::after { animation: none !important; }
+  #social-rotator.ny-socials .social-icon-wrapper::before { opacity: 0.85; }
+  #social-rotator.ny-socials .social-badge::after { opacity: 0.7; transform: scale(0.9); }
+  #social-rotator.ny-socials::after { animation: none !important; opacity: 0; }
+}
