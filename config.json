@@ -84,12 +84,12 @@
       "bgOpacity": 95,
       "textColor": "#2c2c2e",
       "nickSize": 21,
-      "fontSize": 26,
+      "fontSize": 28,
       "messageLife": 0,
       "maxMessages": 8,
       "avatarScale": 135,
       "accentMode": "user",
-      "accentColor": "#e0243c",
+      "accentColor": "#ff4d85",
       "font": "display",
       "avatarShape": "squircle",
       "uppercaseNick": false,
@@ -123,8 +123,12 @@
       "imageFit": "cover",
       "imageAllHosts": true,
       "imageHosts": "img.hishi.icu, i.imgur.com, imgur.com, cdn.discordapp.com, media.discordapp.net, pbs.twimg.com, i.ibb.co, postimg.cc, tenor.com, media.tenor.com, giphy.com, media.giphy.com, i.redd.it, cdn.7tv.app",
-      "customSkin": "rose",
-      "customBubbles": true
+      "customSkin": "hollow",
+      "customBubbles": true,
+      "showLinkPreviews": true,
+      "linkPreviewMax": 2,
+      "linkPreviewStyle": "card",
+      "linkPreviewDesc": true
     },
     "player": {
       "accentColor": "#e0243c",
@@ -232,7 +236,7 @@
     }
   },
   "version": 2,
-  "rev": 179,
+  "rev": 180,
   "scenePackRepo": "",
   "theme": {
     "id": "newyear",
